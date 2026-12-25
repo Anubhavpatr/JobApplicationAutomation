@@ -15,7 +15,7 @@ services:
       retries: 30
     restart: unless-stopped
   qdrant:
-    image: qdrant/qdrant:latest
+    image: qdrant/qdrant:v1.21.0
     ports: ["127.0.0.1:6533:6333"]
     volumes: ["qdrant:/qdrant/storage"]
     healthcheck:
@@ -24,6 +24,36 @@ services:
       timeout: 3s
       retries: 30
     restart: unless-stopped
+  # Holds AI answers that can be asked for again, so it may drop the oldest when full.
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--save", "300", "1"]
+    ports: ["127.0.0.1:6479:6379"]
+    volumes: ["redis:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+  # Started only by "npm run docker". Otherwise the application runs outside Docker with "npm start".
+  app:
+    profiles: ["app"]
+    build: .
+    image: jobpilot
+    environment:
+      DATABASE_URL: postgres://jobpilot:jobpilot@postgres:5432/jobpilot
+      QDRANT_URL: http://qdrant:6333
+      REDIS_URL: redis://redis:6379
+    # The application has no sign-in. Never publish this port beyond 127.0.0.1.
+    ports: ["127.0.0.1:4100:4100"]
+    volumes: ["./data:/data"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      qdrant: { condition: service_healthy }
+      redis: { condition: service_started }
+    restart: unless-stopped
 volumes:
   pgdata:
   qdrant:
+  redis:

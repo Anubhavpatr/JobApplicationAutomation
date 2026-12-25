@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+/* Colours are named by purpose, so light and dark mode are decided only here. */
+:root {
+  --page: #f6f7f8; --surface: #ffffff; --ink: #1c2126; --muted: #59636e; --line: #d5dae0; --control: #868f99;
+  --accent: #1f5fbf; --on-accent: #ffffff; --good: #17663a; --bad: #a92a1f; --warn: #fff3d6; --on-warn: #5f4300;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #14171a; --surface: #1d2125; --ink: #e8ebee; --muted: #a3adb7; --line: #353c43; --control: #7b8590;
+    --accent: #8ab6f5; --on-accent: #10213a; --good: #7fd1a0; --bad: #f29a90; --warn: #3d3115; --on-warn: #f5dfa6;
+  }
+}
+@theme inline {
+  --font-sans: "Segoe UI", system-ui, sans-serif;
+  --color-page: var(--page); --color-surface: var(--surface); --color-ink: var(--ink); --color-muted: var(--muted);
+  --color-line: var(--line); --color-control: var(--control); --color-accent: var(--accent); --color-on-accent: var(--on-accent);
+  --color-good: var(--good); --color-bad: var(--bad); --color-warn: var(--warn); --color-on-warn: var(--on-warn);
+}
+@layer base {
+  body { @apply bg-page text-ink text-[15px] leading-normal; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-accent; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+}

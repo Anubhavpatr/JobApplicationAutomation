@@ -1,0 +1,52 @@
+import { fileURLToPath } from "node:url";
+import type { FilledForm, FillInstruction, FormField, PageOutcome } from "@jobpilot/contracts";
+import type * as engine from "@jobpilot/form-engine";
+import { build } from "esbuild";
+import type { Browser, Page } from "playwright-core";
+
+const OPEN_TIMEOUT_MS = 45_000;
+const ACTION_TIMEOUT_MS = 20_000;
+
+declare global { var jobPilotForm: typeof engine }
+
+let bundle: Promise<string> | undefined;
+/** The form engine as one script that can run inside a page. */
+function engineScript(): Promise<string> {
+  bundle ??= build({
+    entryPoints: [fileURLToPath(import.meta.resolve("@jobpilot/form-engine"))], bundle: true, write: false, format: "iife", globalName: "jobPilotForm", target: "chrome120",
+    footer: { js: "globalThis.jobPilotForm = jobPilotForm;" }, // pages run added scripts inside a function
+  }).then(({ outputFiles }) => outputFiles[0].text).catch((error) => { bundle = undefined; throw error; });
+  return bundle;
+}
+
+export interface FormPage {
+  page: Page;
+  read(): Promise<FormField[]>;
+  fill(instructions: FillInstruction[]): Promise<FilledForm>;
+  outcome(): Promise<PageOutcome>;
+  screenshot(): Promise<Buffer>;
+  close(): Promise<void>;
+}
+
+/** Opens an application form in its own session, so parallel workers cannot affect each other. */
+export async function openForm(browser: Browser, url: string): Promise<FormPage> {
+  const context = await browser.newContext({ viewport: { width: 1100, height: 900 } });
+  try {
+    context.setDefaultTimeout(ACTION_TIMEOUT_MS);
+    // Added to every page, so it is also there on the page that follows Submit.
+    await context.addInitScript({ content: await engineScript() });
+    const page = await context.newPage();
+    await page.goto(url, { timeout: OPEN_TIMEOUT_MS, waitUntil: "domcontentloaded" });
+    return {
+      page,
+      read: () => page.evaluate(() => jobPilotForm.readForm()),
+      fill: (instructions) => page.evaluate((list) => jobPilotForm.fillForm(list), instructions),
+      outcome: () => page.evaluate(() => jobPilotForm.readOutcome()),
+      screenshot: () => page.screenshot({ fullPage: true, type: "jpeg", quality: 70 }),
+      close: () => context.close(),
+    };
+  } catch (error) {
+    await context.close();
+    throw error;
+  }
+}

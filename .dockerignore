@@ -1,0 +1,11 @@
+# Only what the image needs is let in, so secrets and personal data cannot end up in it by accident.
+*
+!package.json
+!package-lock.json
+!apps
+!packages
+**/node_modules
+**/dist
+**/tests
+**/*.test.ts
+**/.env*

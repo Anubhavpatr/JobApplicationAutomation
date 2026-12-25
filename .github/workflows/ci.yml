@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces the run for the older one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Start the databases
+        run: npm run db
+      - run: npm test
+
+  image:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Let the container's user write to the data folder
+        run: mkdir data && chmod 777 data
+      - name: Build the image and wait until everything is healthy
+        run: npm run docker
+      - name: The dashboard answers
+        run: |
+          curl --fail --silent --show-error http://localhost:4100/api/health
+          curl --fail --silent --show-error http://localhost:4100/ | grep '<div id="root">'
+      - name: Show the logs
+        if: failure()
+        run: docker compose --profile app logs --tail 100

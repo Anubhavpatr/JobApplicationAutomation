@@ -14,21 +14,26 @@ application form, and submits after the user approves.
 | --- | --- |
 | What does the whole product do, and which rules must hold? | [docs/spec.md](docs/spec.md) (draft) |
 | What is the MVP, the part we are planning now? | [docs/changes/mvp/intent.md](docs/changes/mvp/intent.md) |
+| How will the MVP be built? | [docs/changes/mvp/plan.md](docs/changes/mvp/plan.md) |
 | Which technologies, and why? | [docs/TECH_STACK.md](docs/TECH_STACK.md) |
 | How should code be written? | [docs/STANDARDS.md](docs/STANDARDS.md) |
 | What is done, and what is next? | [docs/STATUS.md](docs/STATUS.md) |
 
 `docs/` holds what is shared across the entire product. Each change delivers part of the product and has
-its own folder, `docs/changes/<change>/`, starting with an `intent.md`.
+its own folder, `docs/changes/<change>/`, with an `intent.md` (why and what) and a `plan.md` (how).
+
+The MVP is the basic version. Each later feature gets its own branch and its own change folder. If it alters
+what the product does, `docs/spec.md` is updated in the same branch.
 
 ## How we work
 
 We follow an AI-native software development lifecycle, one stage at a time.
-**Current stage: plan.**
+**Current stage: build** (the MVP, following its `plan.md`).
 
-- **Do not write or change code until the user explicitly asks for it.** This includes scaffolding,
+- **Build only what the approved `plan.md` covers, in its order,** and stop for the user's review where it says.
+- **For anything else, do not write code until the user explicitly asks.** That includes scaffolding,
   configuration, tests and installing dependencies. A described feature is not a request to build it.
-- During planning, only edit the documents the user asks for.
+- While planning a change, only edit the documents the user asks for.
 - The user decides when to move to the next stage. Update the current stage above when they do.
 - If a decision belongs to the user or a request is ambiguous, ask.
 - If a request conflicts with `spec.md` or the change's `intent.md`, say so before going ahead.

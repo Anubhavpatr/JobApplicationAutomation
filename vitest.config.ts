@@ -1,0 +1,29 @@
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { defineConfig } from "vitest/config";
+
+// Tests use their own databases and data folder, never the user's.
+const env = {
+  DATABASE_URL: "postgres://jobpilot:jobpilot@127.0.0.1:5544/jobpilot_test",
+  DATA_DIR: path.join(tmpdir(), "jobpilot-test-data"),
+  QDRANT_PREFIX: "test_",
+  REDIS_URL: "redis://127.0.0.1:6479/1",
+  ANTHROPIC_API_KEY: "", GEMINI_API_KEY: "", GROQ_API_KEY: "", CUSTOM_AI_API_KEY: "",
+};
+
+export default defineConfig({
+  test: {
+    projects: [
+      { test: { name: "unit", include: ["packages/*/src/**/*.test.ts", "apps/*/src/**/*.test.ts"], env, testTimeout: 15_000 } },
+      {
+        // These share one database, so they run one file at a time.
+        test: {
+          name: "integration", include: ["apps/*/tests/**/*.test.ts"], globalSetup: "apps/server/tests/support/test-database.ts",
+          fileParallelism: false, env, testTimeout: 15_000,
+        },
+      },
+      // Real Chrome, against the local test forms only.
+      { test: { name: "browser", include: ["tests/*.test.ts"], env, testTimeout: 40_000, hookTimeout: 60_000 } },
+    ],
+  },
+});

@@ -25,6 +25,7 @@ Applied to this project:
 | AI providers | Claude, Gemini, Groq, custom | Yes: one interface. Gemini, Groq and custom share one OpenAI-compatible implementation |
 | Main database | Postgres | No: use it directly |
 | Vector database | Qdrant | No: use it directly |
+| Cache | Redis | No: use it directly |
 | Resume PDF output | One layout | No: until a second layout is required |
 
 **Test of a good abstraction:** adding another of the same kind means adding one module and registering
@@ -38,7 +39,7 @@ Each module has one responsibility and one reason to change.
 | --- | --- | --- |
 | Routes and WebSocket handlers | Validating input, calling a service, shaping the response | Business rules, SQL |
 | Services | Business rules, such as how an answer is chosen or when submission is allowed | HTTP details, SQL, page selectors |
-| Data access | Reading and writing Postgres and Qdrant | Business rules |
+| Data access | Reading and writing Postgres, Qdrant and Redis | Business rules |
 | Integrations | Talking to job boards, AI providers and the browser | Decisions about what to do with the result |
 | Workers | Claiming work, running steps in order, recovering from failure | The rules inside each step |
 | Dashboard and extension | Showing state and collecting input | Rules the backend must enforce |

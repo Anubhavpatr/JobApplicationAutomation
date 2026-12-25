@@ -2,15 +2,20 @@
   "name": "jobpilot",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/*", "apps/*"],
-  "engines": { "node": ">=22" },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "db": "docker compose up -d --wait",
-    "build": "npm run build -w @jobpilot/shared && npm run build -w @jobpilot/web && npm run build -w @jobpilot/extension",
+    "build": "npm run build -w @jobpilot/web",
     "start": "npm run db && npm run build && npm start -w @jobpilot/server",
-    "dev": "npm run dev -w @jobpilot/server",
+    "docker": "docker compose --profile app up -d --build --wait",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "npm run build -w @jobpilot/shared && vitest run"
+    "test": "vitest run"
   },
   "devDependencies": {
     "@types/chrome": "^0.3.10",
@@ -19,7 +24,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
-    "tsx": "^4.23.16",
+    "react-select": "^5.10.2",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }

@@ -13,6 +13,7 @@ Dashboard (React) ----HTTP + WebSocket----+
                                           |
 Browser extension ----HTTP + WebSocket----+--> Backend (Node) --> Postgres   (Docker)
                                                    |          --> Qdrant     (Docker)
+                                                   |          --> Redis      (Docker)
                                                    |          --> AI provider (Claude, Gemini, Groq, custom)
                                                    +--> parallel workers --> Chrome --> application forms
 ```
@@ -32,7 +33,7 @@ Browser extension ----HTTP + WebSocket----+--> Backend (Node) --> Postgres   (Do
 | HTTP server | Fastify 5 | Proposed | Small, typed, with official WebSocket, upload and static-file plugins |
 | Live updates | WebSocket (`@fastify/websocket`) | Chosen | Pushes new questions and status changes to the dashboard and extension |
 | Validation | Zod 4 | Proposed | Checks API input and AI output with the same schemas |
-| Job queue | Postgres row locking (`FOR UPDATE SKIP LOCKED`) | Proposed | Safe parallel claiming without adding Redis |
+| Job queue | Postgres row locking (`FOR UPDATE SKIP LOCKED`) | Proposed | Safe parallel claiming, stored with the application records so a crash loses nothing |
 | Parallel work | Pool of concurrent workers, adjustable in the dashboard | Proposed | Each worker drives its own browser context. The work is mostly waiting on pages, so async workers suit it better than CPU threads |
 | Resume reading | `unpdf` for PDF, `mammoth` for DOCX | Proposed | Both run locally |
 | Resume PDF output | HTML printed to PDF by Chrome | Proposed | Reuses the browser the workers already need |
@@ -43,9 +44,12 @@ Browser extension ----HTTP + WebSocket----+--> Backend (Node) --> Postgres   (Do
 | --- | --- | --- | --- |
 | Main database | Postgres 17 in Docker | Chosen | Jobs, applications, questions, answers, settings |
 | Vector database | Qdrant 1.21 in its own Docker container | Container chosen, product proposed | Cosine similarity over past questions, resume passages and jobs |
+| AI answer cache | Redis 8 in Docker, with the `redis` client | Redis chosen | Fast, expires old answers by itself, and has a memory limit |
+| Semantic cache | Qdrant plus the local embeddings below, answers kept in Redis | Semantic caching chosen, product proposed | Uses what is already running. Finding a match costs no AI tokens |
 | Embeddings | `all-MiniLM-L6-v2` through `@huggingface/transformers` | Proposed | Runs locally and free, so it works the same with every AI provider |
+| Place names | GeoNames data, stored in the repository | Chosen | Covers every country without a paid service. Its CC BY 4.0 licence asks for credit, given beside the data |
 
-Ports are bound to 127.0.0.1: backend 4100, Postgres 5544, Qdrant 6533. Postgres avoids 5433 because
+Ports are bound to 127.0.0.1: backend 4100, Postgres 5544, Qdrant 6533, Redis 6479. Postgres avoids 5433 because
 another project on the development machine uses it.
 
 ## AI providers
@@ -74,6 +78,10 @@ as JSON and validated before use.
 | Part | Choice | Status | Why |
 | --- | --- | --- | --- |
 | Dashboard | React 19 with Vite 8 | React chosen, Vite proposed | Served by the backend, so there is one address to open |
+| Server data | TanStack Query 5 | Chosen | Loads, caches and refreshes backend data. WebSocket messages tell it what to reload |
+| Styling | Tailwind CSS 4, through its Vite plugin | Chosen | Styles sit beside the markup, with shared colours defined once |
+| Icons | `lucide-react` | Chosen | One consistent icon set. Icons always come with a text label |
+| Validation and forms | Zod 4 | Chosen | The same schemas check forms and backend requests, so the rules cannot differ. No separate form library is needed |
 | Extension | Chrome Manifest V3, bundled with esbuild | TypeScript chosen, the rest proposed | Manifest V3 is Chrome's current extension format |
 
 ## Job sources
@@ -88,9 +96,18 @@ Public job-board APIs from Greenhouse, Lever and Ashby (chosen). They need no ke
 | End-to-end tests | Playwright against a local test form, never a real employer's form | Proposed |
 | API checks | Postman CLI, already installed | Proposed |
 
+## Running and checking
+
+| Part | Choice | Status | Why |
+| --- | --- | --- | --- |
+| Containers | Docker Compose, one image for backend and dashboard on `node:24-bookworm-slim` | Docker chosen, the rest proposed | Debian rather than Alpine, because the embedding library needs glibc |
+| CI | GitHub Actions | Chosen | Runs where the repository is hosted |
+
 ## Considered and not chosen
 
 - **Python/FastAPI and Java/Spring Boot:** offered; the user chose TypeScript.
 - **pgvector:** simpler, but the user asked for a separate vector database container.
-- **Redis or Kafka for the queue:** another service to run, and Postgres is enough at this scale.
+- **Redis or Kafka for the queue:** Redis is used as a cache that may be emptied at any time, while the queue must never
+  lose work. Postgres is enough at this scale.
+- **A separate semantic cache product, such as GPTCache or Redis vector search:** Qdrant already does this.
 - **LinkedIn and Indeed automation:** generally against their terms, and risks the user's accounts.

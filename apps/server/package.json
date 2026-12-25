@@ -3,19 +3,26 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "scripts": { "start": "tsx src/index.ts", "dev": "tsx watch src/index.ts" },
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "dev": "tsx watch src/main.ts"
+  },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
     "@fastify/multipart": "^10.1.10",
     "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.3.8",
     "@huggingface/transformers": "^4.3.2",
-    "@jobpilot/shared": "*",
+    "@jobpilot/contracts": "*",
+    "@jobpilot/form-engine": "^0.1.0",
     "@qdrant/js-client-rest": "^1.21.0",
+    "esbuild": "^0.28.2",
     "fastify": "^5.12.10",
     "mammoth": "^1.13.1",
     "pg": "^8.23.1",
     "playwright-core": "^1.66.1",
+    "redis": "^6.4.0",
+    "tsx": "^4.23.16",
     "unpdf": "^3.1.0",
     "zod": "^4.6.7"
   }
