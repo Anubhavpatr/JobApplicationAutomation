@@ -16,10 +16,8 @@ async function onForm<T>(address: string, use: (form: FormPage) => Promise<T>): 
 }
 const pdf = (name: string) => ({ name, type: "application/pdf", base64: Buffer.from("%PDF-1.4 test").toString("base64") });
 const submit = async (form: FormPage) => {
-  await form.page.evaluate(() => {
-    document.querySelector("form")?.setAttribute("novalidate", ""); // Chrome would not send an empty form
-    jobPilotForm.findSubmitButton()!.click();
-  });
+  await form.page.evaluate(() => document.querySelector("form")?.setAttribute("novalidate", "")); // Chrome would not send an empty form
+  await form.submit();
   // A slow computer needs longer. A page that stays silent keeps showing the form.
   for (let waited = 0; waited < 2000 && (await form.outcome()).state === "form"; waited += 200) await form.page.waitForTimeout(200);
   return form.outcome();
@@ -110,6 +108,18 @@ describe.concurrent.each(Object.entries(CASES))("%s", (platform, { fields, fill,
     const place = fields.find(([, kind]) => kind === "typeahead")![0] as string;
     const { results } = await form.fill([{ key: choice.toLowerCase(), values: ["Not offered"] }, { key: place.toLowerCase(), values: ["Melbourne, India"] }, { key: "no such field", values: ["x"] }]);
     expect(results.map(({ ok }) => ok)).toEqual([false, false, false]);
+  }));
+
+  it("waits for the site while it is still sending, although the advert thanks people too", () => onForm(`${platform}/slow?after=slow`, async (form) => {
+    expect((await submit(form)).state).toBe("confirmed");
+    expect(forms.submissions.filter((submission) => submission.platform === platform && submission.job === "slow")).toHaveLength(1);
+  }));
+
+  it("does not take the advert's own thanks on the next page for a confirmation", () => onForm(`${platform}/1?after=advert`, async (form) => {
+    await form.page.evaluate(() => document.querySelector("form")?.setAttribute("novalidate", ""));
+    await form.submit();
+    await form.page.waitForURL("**/advert");
+    expect((await form.outcome()).state).toBe("form");
   }));
 
   it.each([["captcha", "captcha"], ["code", "code"], ["error", "errors"], ["silent", "form"]])("recognises %s after Submit", (after, state) =>

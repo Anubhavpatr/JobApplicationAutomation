@@ -2,6 +2,7 @@ import type { ApplicationDetail } from "@jobpilot/contracts";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { query } from "../src/database/postgres/connection.ts";
 import * as applications from "../src/features/applications/applications.repository.ts";
+import { findSavedAnswer } from "../src/features/questions/questions.service.ts";
 import { getMasterResume } from "../src/features/profile/profile.service.ts";
 import { addJob, ai, answerAll, call, carefulAi, close, configure, detail, forms, lever, pdfText, profile, questions, queue, reset, sentence, start, stop, until, written } from "./support/bench.ts";
 
@@ -107,6 +108,29 @@ it("answers a question that only appears after another one", async () => {
   await vi.waitFor(async () => expect((await questions()).open).toMatchObject([{ text: "Which visa do you hold?" }]), { timeout: 30_000 });
   await answerAll({ "Which visa": "485" });
   expect((await until(1, "ready")).answers).toContainEqual({ key: "which visa do you hold?", values: ["485"], source: "saved" });
+});
+
+it("uses a similar saved answer only when the AI confirms that both questions mean the same", async () => {
+  const [{ id }] = await query<{ id: number }>(`insert into questions(wording, scope, options, applies_to, text, help, kind, multiple, max_length, suggestion)
+    values ('do you have commercial experience with java and spring boot', 'everywhere', '[]', 'Everywhere', 'Do you have commercial experience with Java and Spring Boot?', '', 'text', false, 0, '') returning id::int`);
+  expect((await call("PUT", `/questions/${id}`, { values: ["Yes"] })).status).toBe(200);
+  const label = "How much commercial experience do you have with Java and Spring Boot?";
+  const find = () => findSavedAnswer({ key: "q", label, help: "", kind: "text", required: true, options: [], multiple: false }, { company: "Acme", placeKeys: [] }, []);
+  ai.answerWith(() => ({ text: JSON.stringify({ same: false }) }));
+  expect(await find()).toBeUndefined();
+  ai.answerWith(() => ({ text: JSON.stringify({ same: true }) }));
+  expect(await find()).toMatchObject({ values: ["Yes"], source: "similar" });
+});
+
+it("asks the same follow-up once for each question it belongs to", async () => {
+  await queue(await addJob("lever/1?followups=1"));
+  await start();
+  await until(1, "needs_answers");
+  const explained = { "Have you led a team? If yes, please explain": "At the bank", "Have you worked abroad? If yes, please explain": "In Pune" };
+  expect((await questions()).open.map(({ text }: { text: string }) => text)).toEqual(expect.arrayContaining(Object.keys(explained)));
+  await answerAll({ ...lever, ...explained, "led a team": "Yes", "worked abroad": "Yes" });
+  const { answers } = await until(1, "ready");
+  expect(answers.filter(({ key }) => key.startsWith("if yes")).map(({ values }) => values)).toEqual([["At the bank"], ["In Pune"]]);
 });
 
 it("queues the best jobs, once each and within the limit for a company", async () => {

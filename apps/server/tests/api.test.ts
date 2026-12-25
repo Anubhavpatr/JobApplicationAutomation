@@ -37,6 +37,13 @@ const READ = {
   },
 };
 
+it("does not let other websites show it in a frame", async () => {
+  for (const host of ["localhost:4100", "evil.example"]) {
+    const { headers: sent } = await app.inject({ method: "GET", url: "/api/health", headers: { host } });
+    expect(sent).toMatchObject({ "content-security-policy": "frame-ancestors 'self'", "x-frame-options": "SAMEORIGIN" });
+  }
+});
+
 it("reports both databases as healthy", async () => {
   expect((await call("GET", "/health")).body).toEqual({ ok: true, postgres: true, vectorDatabase: true, cache: false });
 });

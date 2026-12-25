@@ -43,21 +43,21 @@ export async function writeDocuments({ facts, resume: master }: Profile, job: Ap
     : undefined;
   const letterSystem = `You write a cover letter for one job application.\n${TRUTH}\n${LETTER_RULES}`;
   let { letter } = written ?? (await askAi({ schema: LetterOnly, context, input, system: letterSystem }));
-  let letterProblems = checkLetter(letter, material, job);
+  let letterProblems = checkLetter(letter, master, job);
   if (letterProblems.length) {
     ({ letter } = await askAi({ schema: LetterOnly, context, system: letterSystem, input: `${input}\n\nAn earlier letter was refused. Avoid these mistakes:\n${letterProblems.join("\n")}` }));
-    letterProblems = checkLetter(letter, material, job);
+    letterProblems = checkLetter(letter, master, job);
   }
-  const { resume, notes } = written ? applyTailoring(master, written, material) : { resume: master, notes: [] };
+  const { resume, notes } = written ? applyTailoring(master, written) : { resume: master, notes: [] };
   return { resume, resumeNotes: notes, coverLetter: letterText(letter, facts), letterProblems };
 }
 
-function checkLetter(letter: z.infer<typeof Letter>, material: string, job: ApplicationJob): string[] {
+function checkLetter(letter: z.infer<typeof Letter>, master: Resume, job: ApplicationJob): string[] {
   const sentences = letter.flatMap((paragraph) => paragraph.sentences);
   const words = sentences.map(({ text }) => text).join(" ").split(/\s+/).filter(Boolean).length;
   return [
     ...(words ? [] : ["The letter is empty."]), ...(words > MOST_LETTER_WORDS ? [`The letter has ${words} words and may not fit on one page.`] : []),
-    ...checkSentences(sentences, material, job),
+    ...checkSentences(sentences, master, job),
   ];
 }
 

@@ -23,4 +23,7 @@ it.each([
   ["Have you worked in the U.S.?", "Have you worked?"],
   ["Do you prefer Java over Python?", "Do you prefer Python over Java?"],
   ["Do you have experience?", "Have you worked?"],
+  ["Do you have Java experience?", "How much Java experience do you have?"],
+  ["Do you have Java experience?", "Describe your Java experience"],
+  ["Have you used Java tools?", "Which Java tools have you used?"],
 ])("keeps apart: %s | %s", (a, b) => expect(meanTheSame(a, b)).toBe(false));

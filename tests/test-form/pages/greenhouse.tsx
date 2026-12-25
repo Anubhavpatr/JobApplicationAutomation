@@ -10,7 +10,7 @@ const PLACES = ["Melbourne, Florida, United States", "Melbourne, Victoria, Austr
 function Greenhouse() {
   const [answers, setAnswers] = useState<Answers>({});
   const set = (label: string) => (value: string) => setAnswers((all) => ({ ...all, [label]: value }));
-  const { sent, submit, message } = useSubmit(answers);
+  const { sent, sending, submit, message } = useSubmit(answers);
   if (sent) return <Sent />;
   const text = (id: string, label: string, required = true, type = "text") => <TextInput {...{ id, label, required, type }} value={answers[label] ?? ""} onChange={set(label)} />;
   const letter = option("letter") || "file";
@@ -37,7 +37,7 @@ function Greenhouse() {
       <TextArea id="question_6" label="What excites you about this job?" value={answers["What excites you about this job?"] ?? ""} onChange={set("What excites you about this job?")} />
       {option("extra") && text("question_7", "What is your notice period?")}
       {message}
-      <div className="application--submit"><button type="submit" className="btn btn--pill">Submit application</button></div>
+      <div className="application--submit"><button type="submit" className="btn btn--pill">{sending ? "Submitting…" : "Submit application"}</button></div>
     </form>
   );
 }

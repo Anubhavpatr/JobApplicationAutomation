@@ -43,14 +43,18 @@ export async function openForm(browser: Browser, url: string): Promise<FormPage>
     await context.addInitScript({ content: await engineScript() });
     const page = await context.newPage();
     await page.goto(url, { timeout: OPEN_TIMEOUT_MS, waitUntil: "domcontentloaded" });
+    let earlierThanks: string[] = []; // kept here, because Submit can lead to another page
     return {
       page,
       read: () => page.evaluate(() => jobPilotForm.readForm()),
       fill: (instructions) => page.evaluate((list) => jobPilotForm.fillForm(list), instructions),
       fillPrepared: (prepared) => page.evaluate((approved) => jobPilotForm.fillPrepared(approved), prepared),
-      outcome: () => page.evaluate(() => jobPilotForm.readOutcome()),
+      outcome: () => page.evaluate((earlier) => jobPilotForm.readOutcome(earlier), earlierThanks),
       findSubmitProblems: () => page.evaluate(() => jobPilotForm.findSubmitProblems()),
-      submit: () => page.evaluate(() => { jobPilotForm.findSubmitButton()!.click(); }),
+      submit: async () => {
+        earlierThanks = await page.evaluate(() => jobPilotForm.rememberForm());
+        await page.evaluate(() => { jobPilotForm.findSubmitButton()!.click(); });
+      },
       screenshot: () => page.screenshot({ fullPage: true, type: "jpeg", quality: 70 }),
       close: () => context.close(),
     };

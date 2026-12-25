@@ -6,7 +6,7 @@ const PLACES = ["Melbourne, Florida, United States", "Melbourne, Victoria, Austr
 function Ashby() {
   const [answers, setAnswers] = useState<Answers>({});
   const set = (label: string) => (value: string) => setAnswers((all) => ({ ...all, [label]: value }));
-  const { sent, submit, message } = useSubmit(answers);
+  const { sent, sending, submit, message } = useSubmit(answers);
   if (sent) return <Sent />;
   const text = (id: string, label: string, type = "text") => (
     <Entry id={id} label={label} required><input placeholder="Type here..." id={id} name={id} required type={type} value={answers[label] ?? ""} onChange={(event) => set(label)(event.target.value)} /></Entry>
@@ -35,7 +35,7 @@ function Ashby() {
       <Group kind="checkbox" id="q5" label="I certify that my answers are true." choices={["I confirm"]} required onChange={set("I certify")} />
       {option("extra") && text("q6", "What is your notice period?")}
       {message}
-      <button type="button" className="ashby-application-form-submit-button" onClick={() => void submit()}>Submit Application</button>
+      <button type="button" className="ashby-application-form-submit-button" onClick={() => void submit()}>{sending ? "Submitting…" : "Submit Application"}</button>
     </div>
   );
 }

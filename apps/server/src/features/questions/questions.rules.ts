@@ -15,6 +15,22 @@ export const withoutCompany = (text: string, company: string) => (company.trim()
 /** The same for every way of writing one question. */
 export const wordingOf = (text: string) => text.toLowerCase().replace(/[’']/g, "").replace(/[^\p{L}\p{N}+#$%]+/gu, " ").trim();
 
+const DEPENDS = /^if (yes|no|so|not|other|applicable|you (answered|selected|chose))\b|^(please |kindly )?(explain|specify|elaborate|describe|provide (more |further )?(details?|information)|give (more |further )?details?)( (here|below|further|more|briefly|in detail|why|why not|or|and|if (yes|no|so|other|applicable)|your (answer|response|selection)))*$|^(other|details|more details|additional details|explanation|why|why not)( please (specify|explain))?$/;
+const isFollowUp = (label: string) => DEPENDS.test(wordingOf(label));
+
+/**
+ * Puts the question that a follow-up belongs to in front of it. "If yes, please explain" means something else after each
+ * question, so by itself its answer would be reused where it is wrong. Give it the whole form, in order.
+ */
+export function nameFollowUps(fields: FormField[]): FormField[] {
+  let parent = "";
+  return fields.map((field) => {
+    if (isFollowUp(field.label)) return parent ? { ...field, label: `${parent} ${field.label}` } : field;
+    if (!["resume", "cover_letter", "file"].includes(field.kind)) parent = field.label;
+    return field;
+  });
+}
+
 const WORK_PERMISSION = /authori[sz]|sponsor|\bvisas?\b|right to work|(working|work) rights|eligible to work|work permit|immigration|citizen|resident\b|residency/i;
 const PLACE_BOUND = /relocat|commut|on.?site|in.?office|our .*office|office .*(days|location)|hybrid|currently (based|located|live|living|reside)|salary|compensation|remuneration|\bpay\b|day rate/i;
 const IS_TEXT: FieldKind[] = ["text", "textarea", "typeahead"];
@@ -24,6 +40,7 @@ const IS_TEXT: FieldKind[] = ["text", "textarea", "typeahead"];
  * for each company. A place that is unclear stays its own scope, so it is never mixed up with another.
  */
 export function scopeOf(field: Pick<FormField, "label" | "kind">, job: JobPlace, employers: string[]): Scope {
+  if (isFollowUp(field.label)) return { scope: `company:${job.company.toLowerCase()}` }; // nothing says what it belongs to
   const countries = (keys: string[]) => [...new Set(keys.map((key) => key.split(".")[0]))].sort();
   const place = (keys: string[]): Scope => (keys.length ? { scope: `place:${keys.join("+")}`, placeKeys: keys } : { scope: `company:${job.company.toLowerCase()}` });
   if (WORK_PERMISSION.test(field.label)) {

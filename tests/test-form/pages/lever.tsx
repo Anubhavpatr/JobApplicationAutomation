@@ -7,7 +7,7 @@ const PLACES = ["Melbourne, FL, United States", "Melbourne, Victoria, Australia"
 function Lever() {
   const form = useRef<HTMLFormElement>(null);
   const [answers] = useState<Answers>({});
-  const { sent, submit, message } = useSubmit(answers);
+  const { sent, sending, submit, message } = useSubmit(answers);
   if (sent) return <Sent />;
   const collect = () => {
     for (const key of Object.keys(answers)) delete answers[key];
@@ -34,12 +34,15 @@ function Lever() {
         <Card label="Which tools have you used?">
           <ul>{["Jira", "Figma", "Excel"].map((choice) => <li key={choice}><label><input type="checkbox" name="cards[1][field2]" value={choice} /><span className="application-answer-alternative">{choice}</span></label></li>)}</ul>
         </Card>
+        {option("followups") && ["Have you led a team?", "Have you worked abroad?"].flatMap((label, index) => [label, "If yes, please explain"].map((text, part) => (
+          <Card key={text + index} label={text} required><input type="text" name={`cards[2][field${index * 2 + part}]`} required /></Card>
+        )))}
         {option("extra") && <Card label="Why did you leave your last job?" required><textarea name="cards[1][field3]" required /></Card>}
       </ul>
       <textarea name="comments" id="additional-information" placeholder="Add a cover letter or anything else you want to share." />
       <input id="hcaptchaResponseInput" type="hidden" name="h-captcha-response" /><button id="hcaptchaSubmitBtn" type="submit" className="hidden" />
       {message}
-      <button id="btn-submit" type="button" className="postings-btn" onClick={() => { collect(); void submit(); }}>Submit application</button>
+      <button id="btn-submit" type="button" className="postings-btn" onClick={() => { collect(); void submit(); }}>{sending ? "Submitting…" : "Submit application"}</button>
     </form>
   );
 }

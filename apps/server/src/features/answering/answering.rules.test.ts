@@ -1,6 +1,6 @@
 import { emptyProfile, type FormField } from "@jobpilot/contracts";
 import { describe, expect, it } from "vitest";
-import { fitToField, haveSameDetails, scopeOf, withoutCompany, wordingOf } from "../questions/questions.rules.ts";
+import { fitToField, haveSameDetails, nameFollowUps, scopeOf, withoutCompany, wordingOf } from "../questions/questions.rules.ts";
 import { answerFromFacts, isOpenEnded, isQuoted, onlyTheUserMayAnswer } from "./answering.rules.ts";
 
 const field = (label: string, change: Partial<FormField> = {}): FormField => ({ key: label.toLowerCase(), label, help: "", kind: "text", required: true, options: [], multiple: false, ...change });
@@ -33,6 +33,24 @@ describe("scopeOf", () => {
     expect(scope("Have you worked at Acme?")).toBe("everywhere");
     expect(scope("Have you worked at Acme?", melbourne, ["Acme Pty Ltd"])).toBe("company:acme");
     expect(wordingOf(withoutCompany("Have you worked at Acme?", "Acme"))).toBe(wordingOf(withoutCompany("Have you worked at Beta Corp?", "Beta Corp")));
+  });
+});
+
+describe("nameFollowUps", () => {
+  const labels = (...list: string[]) => nameFollowUps(list.map((label) => field(label))).map(({ label }) => label);
+  it("tells the same follow-up to two questions apart", () => {
+    expect(labels("Do you need a visa?", "If yes, please explain", "Have you been convicted?", "If yes, please explain"))
+      .toEqual(["Do you need a visa?", "Do you need a visa? If yes, please explain", "Have you been convicted?", "Have you been convicted? If yes, please explain"]);
+    expect(labels("Which tool?", "Other (please specify)", "Please provide more details")).toEqual(["Which tool?", "Which tool? Other (please specify)", "Which tool? Please provide more details"]);
+  });
+  it("leaves questions alone that say what they are about", () => {
+    const own = ["Do you know Java?", "Please describe your experience with Java", "Why do you want this job?", "Other languages you speak"];
+    expect(labels(...own)).toEqual(own);
+  });
+  it("gives a follow-up the scope of its question, and never shares one without a question", () => {
+    const scope = (label: string) => scopeOf(field(label), melbourne, []).scope;
+    expect(scope("Do you need a visa? If yes, please explain")).toBe("place:AU");
+    expect(scope("If yes, please explain")).toBe("company:acme");
   });
 });
 

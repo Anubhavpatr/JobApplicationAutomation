@@ -5,6 +5,7 @@ import { chooseAnswers, keepReviewed, type OpenQuestion } from "../features/answ
 import { finishAsReady, prepareDocuments, readForPreparing, waitForAnswers } from "../features/applications/applications.service.ts";
 import { getApplicationJob } from "../features/jobs/jobs.service.ts";
 import { getProfile } from "../features/profile/profile.service.ts";
+import { nameFollowUps } from "../features/questions/questions.rules.ts";
 import { askUser } from "../features/questions/questions.service.ts";
 import { openForm } from "../integrations/browser/form-page.ts";
 
@@ -33,7 +34,8 @@ export async function prepareApplication(id: number, browser: Browser) {
     let results: { key: string; ok: boolean }[] = [];
     for (let round = 0; round < MOST_ROUNDS && unknown.length; round++) {
       const kept = application.keepAnswers ? keepReviewed(unknown, application.answers) : [];
-      const chosen = await chooseAnswers(unknown.filter(({ key }) => !kept.some((answer) => answer.key === key)), job, profile, () => letter);
+      const wanted = new Set(unknown.map(({ key }) => key).filter((key) => !kept.some((answer) => answer.key === key)));
+      const chosen = await chooseAnswers(nameFollowUps(fields).filter(({ key }) => wanted.has(key)), job, profile, () => letter);
       answers.push(...kept, ...chosen.answers);
       open = chosen.open;
       if (open.length) break;

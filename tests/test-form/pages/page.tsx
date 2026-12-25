@@ -6,11 +6,12 @@ export const option = (name: string) => options.get(name) ?? "";
 export const [, platform, job] = location.pathname.split("/");
 
 export type Answers = Record<string, string>;
-export const show = (page: ReactNode) => createRoot(document.getElementById("root")!).render(location.pathname.endsWith("/thanks") ? <Sent /> : page);
+export const show = (page: ReactNode) => createRoot(document.getElementById("root")!).render(location.pathname.endsWith("/thanks") ? <Sent /> : location.pathname.endsWith("/advert") ? null : page);
 
 /** Sends the answers and shows what the real sites can show afterwards. */
 export function useSubmit(answers: Answers) {
   const [after, setAfter] = useState("");
+  const [sending, setSending] = useState(false);
   const submit = async () => {
     const outcome = option("after") || "confirm";
     if (outcome === "page") { // the browser leaves for another page at once
@@ -18,10 +19,15 @@ export function useSubmit(answers: Answers) {
       location.assign(`${location.pathname}/thanks`);
       return;
     }
+    if (outcome === "advert") return location.assign(`${location.pathname}/advert`); // back to the advert, without a word
+    if (outcome === "slow") {
+      setSending(true);
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+    }
     if (!["captcha", "error"].includes(outcome)) await fetch("/submissions", { method: "POST", body: JSON.stringify({ platform, job, answers }) });
     setAfter(outcome);
   };
-  return { sent: after === "confirm", submit, message: <After state={after} /> };
+  return { sent: ["confirm", "slow"].includes(after), sending, submit, message: <After state={after} /> };
 }
 
 function After({ state }: { state: string }) {

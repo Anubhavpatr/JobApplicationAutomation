@@ -5,6 +5,8 @@ Copies of the three form styles, for tests. They follow the real pages' markup a
 
 Address: `/<greenhouse|lever|ashby>/<any job name>`, with these options:
 
-- `after`: what Submit leads to. `confirm` (default), `captcha`, `code`, `error` or `silent`
+- `after`: what Submit leads to. `confirm` (default), `captcha`, `code`, `error`, `silent`, `slow` (the button reads
+  "Submitting…" for a second first) or `advert` (leaves for a page that only has the advert)
 - `extra=1`: adds a required question, as if the employer had changed the form
+- `followups=1`: adds two questions that are each followed by "If yes, please explain" (Lever only)
 - `letter=file|text|none`: how the form accepts a cover letter (Greenhouse only)

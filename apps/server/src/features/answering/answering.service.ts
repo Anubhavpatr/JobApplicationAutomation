@@ -82,7 +82,7 @@ export async function chooseAnswers(fields: FormField[], job: ApplicationJob, { 
       const text = sentences.map((sentence) => sentence.text.trim()).filter(Boolean).join(" ");
       if (!field || !text) continue;
       const values = fitToField([text], field);
-      if (values && !checkSentences(sentences, material, job).length) add(field, { values, source: "draft" });
+      if (values && !checkSentences(sentences, resume, job).length) add(field, { values, source: "draft" });
       else suggestions.set(field.key, text);
     }
   }

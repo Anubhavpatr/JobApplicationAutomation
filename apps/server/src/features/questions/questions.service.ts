@@ -5,7 +5,6 @@ import { UserFacingError } from "../../errors/user-facing-error.ts";
 import { embed } from "../../integrations/embeddings/embeddings.ts";
 import { publish } from "../../live-updates/live-updates.ts";
 import { askAi } from "../ai/ai.service.ts";
-import { meanTheSame } from "../ai/same-meaning.ts";
 import { labelOf } from "../places/read-location.ts";
 import { getSettings } from "../settings/settings.service.ts";
 import { EVERYWHERE, fitToField, haveSameDetails, scopeOf, withoutCompany, wordingOf, type JobPlace } from "./questions.rules.ts";
@@ -38,9 +37,9 @@ export async function findSavedAnswer(field: FormField, job: JobPlace, employers
     const saved = answers.get(id);
     const values = saved && haveSameDetails(saved.text, text) && fitToField(saved.answer, field);
     if (!values) continue;
-    const same = meanTheSame(saved.text, text) || (await askAi({
+    const { same } = await askAi({
       schema: z.object({ same: z.boolean() }), system: SAME_QUESTION, input: JSON.stringify({ question1: saved.text, question2: text }),
-    })).same;
+    });
     if (same) return { values, source: "similar", evidence: saved.text };
   }
   return undefined;

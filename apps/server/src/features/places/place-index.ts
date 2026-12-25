@@ -6,7 +6,7 @@ import { foldText } from "../../text/fold-text.ts";
 export interface KnownPlace { key: string; label: string; name: string; kind: "country" | "region" | "city"; population: number }
 
 const folder = path.join(path.dirname(fileURLToPath(import.meta.url)), "data");
-const rows = (file: string) => readFileSync(path.join(folder, file), "utf8").replace(/\n$/, "").split("\n").map((line) => line.split("\t"));
+const rows = (file: string) => readFileSync(path.join(folder, file), "utf8").replace(/\r?\n$/, "").split(/\r?\n/).map((line) => line.split("\t"));
 
 /** Common short forms that the data does not contain. */
 const COUNTRY_ALIASES: Record<string, string[]> = {

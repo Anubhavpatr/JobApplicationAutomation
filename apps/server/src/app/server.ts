@@ -22,6 +22,8 @@ export async function createServer(): Promise<FastifyInstance> {
   const app = Fastify({ logger: { level: "warn" }, bodyLimit: 2 * 1024 * 1024 });
 
   app.addHook("onRequest", async (request, reply) => {
+    // Another website could show the dashboard in a frame and trick the user into pressing its buttons. It frames its own PDFs.
+    reply.header("content-security-policy", "frame-ancestors 'self'").header("x-frame-options", "SAMEORIGIN");
     if (!isAllowedRequest(request.headers, environment.port, request.headers.upgrade !== undefined)) {
       return reply.code(403).send({ error: "This request did not come from the dashboard." });
     }
