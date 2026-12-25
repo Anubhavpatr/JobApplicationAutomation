@@ -36,6 +36,7 @@ We follow an AI-native software development lifecycle, one stage at a time.
   configuration, tests and installing dependencies. A described feature is not a request to build it.
 - While planning a change, only edit the documents the user asks for.
 - The user decides when to move to the next stage. Update the current stage above when they do.
+- At Deploy, after the review fixes and before the merge, follow [docs/IMPROVE.md](docs/IMPROVE.md).
 - If a decision belongs to the user or a request is ambiguous, ask.
 - If a request conflicts with `spec.md` or the change's `intent.md`, say so before going ahead.
 - `TECH_STACK.md` marks choices as chosen or proposed. Do not treat a proposed one as settled.
