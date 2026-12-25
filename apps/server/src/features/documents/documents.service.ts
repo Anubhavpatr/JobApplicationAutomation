@@ -74,7 +74,13 @@ export async function saveFile(applicationId: number, file: keyof typeof DOCUMEN
   await writeFile(target, data);
 }
 
+export async function createLetterPdf(browser: Browser, applicationId: number, facts: Facts, letter: string) {
+  await saveFile(applicationId, "letter", await printPdf(browser, letterHtml(facts, letter)));
+}
+
 export async function createPdfs(browser: Browser, applicationId: number, facts: Facts, { resume, coverLetter }: Documents) {
-  const [resumePdf, letterPdf] = await Promise.all([printPdf(browser, resumeHtml(facts, resume)), printPdf(browser, letterHtml(facts, coverLetter))]);
-  await Promise.all([saveFile(applicationId, "resume", resumePdf), saveFile(applicationId, "letter", letterPdf)]);
+  await Promise.all([
+    printPdf(browser, resumeHtml(facts, resume)).then((pdf) => saveFile(applicationId, "resume", pdf)),
+    createLetterPdf(browser, applicationId, facts, coverLetter),
+  ]);
 }

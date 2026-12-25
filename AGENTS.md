@@ -5,7 +5,7 @@ copying them here.
 
 ## The project
 
-A locally run system, for one user until accounts are added after the MVP, that finds jobs, tailors a truthful resume to each one, fills in the
+A locally run system, for one user, that finds jobs, tailors a truthful resume to each one, fills in the
 application form, and submits after the user approves.
 
 ## Where to look
@@ -23,7 +23,8 @@ application form, and submits after the user approves.
 its own folder, `docs/changes/<change>/`, with an `intent.md` (why and what) and a `plan.md` (how).
 
 The MVP is the basic version. Each later feature gets its own branch and its own change folder. If it alters
-what the product does, `docs/spec.md` is updated in the same branch.
+what the product does, `docs/spec.md` is updated in the same branch. New ideas without an `intent.md` go into
+`docs/STATUS.md`, one line each, and not into the specification.
 
 ## How we work
 

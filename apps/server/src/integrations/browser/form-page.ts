@@ -24,6 +24,10 @@ export interface FormPage {
   read(): Promise<FormField[]>;
   fill(instructions: FillInstruction[]): Promise<FilledForm>;
   outcome(): Promise<PageOutcome>;
+  /** Why the browser would refuse to send the form as it is. Empty if it would not. */
+  findSubmitProblems(): Promise<string[]>;
+  /** Sends the form. Only for an application the user approved, after recording that Submit is pressed. */
+  submit(): Promise<void>;
   screenshot(): Promise<Buffer>;
   close(): Promise<void>;
 }
@@ -42,6 +46,8 @@ export async function openForm(browser: Browser, url: string): Promise<FormPage>
       read: () => page.evaluate(() => jobPilotForm.readForm()),
       fill: (instructions) => page.evaluate((list) => jobPilotForm.fillForm(list), instructions),
       outcome: () => page.evaluate(() => jobPilotForm.readOutcome()),
+      findSubmitProblems: () => page.evaluate(() => jobPilotForm.findSubmitProblems()),
+      submit: () => page.evaluate(() => { jobPilotForm.findSubmitButton()!.click(); }),
       screenshot: () => page.screenshot({ fullPage: true, type: "jpeg", quality: 70 }),
       close: () => context.close(),
     };

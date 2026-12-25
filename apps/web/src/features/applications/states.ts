@@ -17,5 +17,5 @@ export const STATES: Record<ApplicationState, { label: string; Icon: LucideIcon;
 export const STATE_ORDER = Object.keys(STATES) as ApplicationState[];
 
 export const ANSWER_LABELS: Record<Answer["source"], string> = {
-  profile: "From your profile", saved: "Your saved answer", similar: "Your answer to a similar question", resume: "Found in your resume", draft: "Written by AI, please check", cover_letter: "Your cover letter", blank: "Left blank (optional)",
+  profile: "From your profile", saved: "Your saved answer", similar: "Your answer to a similar question", resume: "Found in your resume", draft: "Written by AI, please check", cover_letter: "Your cover letter", user: "Your change for this application", blank: "Left blank (optional)",
 };

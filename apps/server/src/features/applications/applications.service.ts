@@ -3,10 +3,11 @@ import { APPLICATION_STATES, type Answer, type ApplicationDetail, type Applicati
 import type { Browser } from "playwright-core";
 import { UserFacingError } from "../../errors/user-facing-error.ts";
 import { publish } from "../../live-updates/live-updates.ts";
-import { createPdfs, saveFile, writeDocuments, type Documents } from "../documents/documents.service.ts";
+import { createLetterPdf, createPdfs, saveFile, writeDocuments, type Documents } from "../documents/documents.service.ts";
 import { findCandidates, getCandidates, type ApplicationJob } from "../jobs/jobs.service.ts";
 import { getMasterResume } from "../profile/profile.service.ts";
 import { deleteAnswer, saveAnswer } from "../questions/questions.service.ts";
+import type { Sent } from "../submission/submission.rules.ts";
 import { getSelectedAi, getSettings } from "../settings/settings.service.ts";
 import * as repository from "./applications.repository.ts";
 import { chooseWithinLimit } from "./applications.rules.ts";
@@ -80,13 +81,16 @@ export async function releaseAnswered() {
 
 // What the workers use:
 
-export async function claimNext(): Promise<number | undefined> {
-  const id = await repository.claimNext();
-  if (id) changed();
-  return id;
+export async function claimNext(): Promise<repository.Claimed | undefined> {
+  const claimed = await repository.claimNext();
+  if (claimed) changed();
+  return claimed;
 }
 
-export const recoverInterrupted = () => repository.recoverPreparing();
+export async function recoverInterrupted() {
+  await repository.recoverPreparing();
+  await repository.recoverSubmitting();
+}
 export const readForPreparing = (id: number) => repository.readForPreparing(id);
 
 /** Returns the documents for this job, writing them only if what they are made from has changed. */
@@ -94,7 +98,14 @@ export async function prepareDocuments(id: number, browser: Browser, profile: Pr
   const { tailorResume } = await getSettings();
   const madeFrom = createHash("sha256").update(JSON.stringify([profile, job.title, job.company, job.description, tailorResume])).digest("hex");
   const stored = await repository.readForPreparing(id);
-  if (stored?.resume && stored.documentsFor === madeFrom) return { ...stored, resume: stored.resume };
+  if (stored?.resume && (stored.keepAnswers || stored.documentsFor === madeFrom)) {
+    const documents = { ...stored, resume: stored.resume };
+    if (stored.letterChanged) {
+      await createLetterPdf(browser, id, profile.facts, stored.coverLetter);
+      await repository.writeDocuments(id, documents);
+    }
+    return documents;
+  }
   const documents = await writeDocuments(profile, job, tailorResume);
   await createPdfs(browser, id, profile.facts, documents);
   await repository.writeDocuments(id, { ...documents, documentsFor: madeFrom });
@@ -104,7 +115,7 @@ export async function prepareDocuments(id: number, browser: Browser, profile: Pr
 export async function finishAsReady(id: number, form: { fields: FormField[]; answers: Answer[]; problems: string[]; screenshot: Buffer }) {
   await saveFile(id, "screenshot", form.screenshot);
   await repository.writeForm(id, { ...form, hasScreenshot: true });
-  await repository.moveTo(id, "ready", "Ready for review");
+  await repository.markReady(id);
   changed();
 }
 
@@ -121,8 +132,26 @@ export async function fail(id: number, reason: string) {
   changed();
 }
 
+export async function returnToReview(id: number, reason: string) {
+  await repository.moveTo(id, "ready", reason, reason);
+  changed();
+}
+
+export async function returnChangedForm(id: number, changes: string[]) {
+  await repository.returnChanged(id, `The form changed after you approved it, so nothing was sent. ${changes.join(" ")}`);
+  changed();
+}
+
+export const recordSubmitPressed = (id: number) => repository.recordSubmitPressed(id);
+
+const RESULTS = { submitted: "Submitted, and confirmed by the site", needs_you: "Handed over to you", check_result: "The result is unclear" };
+export async function finishSubmission(id: number, { state, note }: Sent) {
+  await repository.moveTo(id, state, RESULTS[state], note);
+  changed();
+}
+
 /** For problems that are not this application's fault. */
-export async function putBack(id: number, reason: string) {
-  await repository.moveTo(id, "queued", `Put back: ${reason}`);
+export async function putBack({ id, state }: repository.Claimed, reason: string) {
+  await repository.moveTo(id, state === "submitting" ? "approved" : "queued", `Put back: ${reason}`);
   changed();
 }

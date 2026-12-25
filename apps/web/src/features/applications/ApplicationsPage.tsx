@@ -4,14 +4,14 @@ import { CONTROL, Field } from "../../components/Field.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { Pages } from "../../components/Pages.tsx";
 import { timeAgo } from "../../lib/dates.ts";
-import { ApplicationView } from "./ApplicationView.tsx";
+import { ApplicationPage } from "./ApplicationView.tsx";
 import { useApplications, useWork } from "./applications.queries.ts";
 import { StateLabel } from "./StateLabel.tsx";
 import { STATE_ORDER, STATES } from "./states.ts";
 import { WorkPanel } from "./WorkPanel.tsx";
 
 export function ApplicationsPage({ id }: { id?: string }) {
-  return id && /^\d+$/.test(id) ? <ApplicationView id={Number(id)} /> : <ApplicationList />;
+  return id && /^\d+$/.test(id) ? <ApplicationPage id={Number(id)} /> : <ApplicationList />;
 }
 
 function ApplicationList() {

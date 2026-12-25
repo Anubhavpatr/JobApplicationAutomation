@@ -1,7 +1,7 @@
 import type { Answer, FillInstruction, FormField } from "@jobpilot/contracts";
 import type { Browser } from "playwright-core";
 import { UserFacingError } from "../errors/user-facing-error.ts";
-import { chooseAnswers, type OpenQuestion } from "../features/answering/answering.service.ts";
+import { chooseAnswers, keepReviewed, type OpenQuestion } from "../features/answering/answering.service.ts";
 import { finishAsReady, prepareDocuments, readForPreparing, waitForAnswers } from "../features/applications/applications.service.ts";
 import { getApplicationJob } from "../features/jobs/jobs.service.ts";
 import { getProfile } from "../features/profile/profile.service.ts";
@@ -25,15 +25,16 @@ export async function prepareApplication(id: number, browser: Browser) {
     let fields = await form.read();
     documents = prepareDocuments(id, browser, profile, job); // at the same time as choosing the answers
     documents.catch(() => undefined); // reported below
-    const letter = documents.then(({ coverLetter }) => coverLetter);
+    const letter = documents.then(({ coverLetter }) => (application.sendLetter ? coverLetter : undefined));
     letter.catch(() => undefined);
     const answers: Answer[] = [];
     let open: OpenQuestion[] = [];
     let unknown = fields;
     let results: { key: string; ok: boolean }[] = [];
     for (let round = 0; round < MOST_ROUNDS && unknown.length; round++) {
-      const chosen = await chooseAnswers(unknown, job, profile, () => letter);
-      answers.push(...chosen.answers);
+      const kept = application.keepAnswers ? keepReviewed(unknown, application.answers) : [];
+      const chosen = await chooseAnswers(unknown.filter(({ key }) => !kept.some((answer) => answer.key === key)), job, profile, () => letter);
+      answers.push(...kept, ...chosen.answers);
       open = chosen.open;
       if (open.length) break;
       const known = new Set(fields.map(({ key }) => key));

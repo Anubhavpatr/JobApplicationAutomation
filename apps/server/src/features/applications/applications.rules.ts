@@ -7,7 +7,7 @@ const NEXT: Record<ApplicationState, ApplicationState[]> = {
   needs_answers: ["queued", "skipped"],
   ready: ["approved", "queued", "skipped"],
   approved: ["submitting"],
-  submitting: ["submitted", "needs_you", "check_result", "ready"],
+  submitting: ["submitted", "needs_you", "check_result", "ready", "approved"], // approved only if Submit was not pressed
   needs_you: ["submitted", "skipped"],
   check_result: ["submitted", "needs_you"],
   failed: ["queued", "skipped"],

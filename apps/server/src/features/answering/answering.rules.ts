@@ -8,7 +8,6 @@ export const onlyTheUserMayAnswer = (field: Pick<FormField, "label" | "kind">) =
 const OPEN_ENDED = /\bwhy\b|describe|tell (us|me)|what (excites|interests|motivates|attracts|draws|appeals|makes you)|\bhow (would|do|have|did) you\b|share (a|an|your|with)|an example|proud|resonates/i;
 export const isOpenEnded = (field: Pick<FormField, "label" | "kind" | "options">) => !field.options.length && ["text", "textarea"].includes(field.kind) && OPEN_ENDED.test(field.label);
 
-export const takesCoverLetter = (field: Pick<FormField, "label" | "kind">) => field.kind === "textarea" && /cover(ing)? letter/i.test(field.label);
 export const isFile = (field: Pick<FormField, "kind">) => ["resume", "cover_letter", "file"].includes(field.kind);
 
 const FACTS: [RegExp, keyof Facts][] = [

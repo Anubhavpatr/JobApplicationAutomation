@@ -52,13 +52,9 @@ MVP's three platforms have few Australian jobs.
 
 ## Out of scope for the MVP
 
-**Planned as later changes:** more job sources used in Australia (next), auto-submit, bulk approval, and answering questions or adding jobs from the
-extension.
+**Later changes:** listed under "Ideas for later" in [STATUS.md](../../STATUS.md).
 
 **Not planned:** LinkedIn and Indeed automation, Workday, email inbox tracking.
-
-**Later:** accounts with registering and logging in (ACC in the specification), then deployment to a server, which needs accounts
-and HTTPS first.
 
 ## Done when
 

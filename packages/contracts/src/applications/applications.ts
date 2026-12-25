@@ -6,7 +6,7 @@ export const ApplicationStateSchema = z.enum(APPLICATION_STATES);
 export type ApplicationState = z.infer<typeof ApplicationStateSchema>;
 
 /** Where an answer came from. Shown during review, because some need a closer look than others. */
-export const ANSWER_SOURCES = ["profile", "saved", "similar", "resume", "draft", "cover_letter", "blank"] as const;
+export const ANSWER_SOURCES = ["profile", "saved", "similar", "resume", "draft", "cover_letter", "user", "blank"] as const;
 export const AnswerSchema = z.object({
   key: z.string(), values: z.array(z.string()), source: z.enum(ANSWER_SOURCES),
   /** The resume's own words, or the earlier question that was matched. */
@@ -26,10 +26,10 @@ export const ApplicationQuerySchema = z.object({ page: z.coerce.number().int().m
 export type ApplicationQuery = z.infer<typeof ApplicationQuerySchema>;
 
 export const ApplicationDetailSchema = ApplicationSchema.extend({
-  url: z.string(), jobId: z.number(), missingSkills: z.array(z.string()),
+  url: z.string(), formUrl: z.string(), jobId: z.number(), missingSkills: z.array(z.string()),
   /** What the truth check changed in the resume. */
   resumeNotes: z.array(z.string()),
-  coverLetter: z.string(),
+  coverLetter: z.string(), sendLetter: z.boolean(),
   /** Claims in the letter that the resume does not support. The user has to correct them. */
   letterProblems: z.array(z.string()),
   fields: z.array(FormFieldSchema), answers: z.array(AnswerSchema),
@@ -39,6 +39,15 @@ export const ApplicationDetailSchema = ApplicationSchema.extend({
   events: z.array(z.object({ at: z.string(), message: z.string() })),
 });
 export type ApplicationDetail = z.infer<typeof ApplicationDetailSchema>;
+
+/** `updatedAt` says which version the user looked at. If it has changed since, nothing happens. */
+const Reviewed = z.object({ updatedAt: z.string() });
+export const ApproveInputSchema = Reviewed;
+export const AnswerEditSchema = Reviewed.extend({ key: z.string(), values: z.array(z.string().trim().min(1).max(5000)).max(300) });
+export type AnswerEdit = z.infer<typeof AnswerEditSchema>;
+export const LetterEditSchema = Reviewed.extend({ text: z.string().trim().min(1, "Enter a letter, or choose not to send one").max(5000, "This letter is too long"), send: z.boolean() });
+export type LetterEdit = z.infer<typeof LetterEditSchema>;
+export const OutcomeInputSchema = z.object({ submitted: z.boolean() });
 
 export const WorkSchema = z.object({
   counts: z.record(ApplicationStateSchema, z.number()), paused: z.boolean(),

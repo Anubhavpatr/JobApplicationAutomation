@@ -1,6 +1,8 @@
-import { BriefcaseBusiness, Building2, CircleHelp, FileCheck2, ListChecks, Settings, UserRound, WifiOff, type LucideIcon } from "lucide-react";
+import { BriefcaseBusiness, Building2, CircleHelp, Eye, FileCheck2, ListChecks, Settings, UserRound, WifiOff, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ComponentType } from "react";
 import { ApplicationsPage } from "../features/applications/ApplicationsPage.tsx";
+import { useWork } from "../features/applications/applications.queries.ts";
+import { ReviewPage } from "../features/applications/ReviewPage.tsx";
 import { JobsPage } from "../features/jobs/JobsPage.tsx";
 import { ProfilePage } from "../features/profile/ProfilePage.tsx";
 import { useQuestions } from "../features/questions/questions.queries.ts";
@@ -12,6 +14,7 @@ import { useLiveUpdates } from "./use-live-updates.ts";
 
 const PAGES: Record<string, { title: string; Icon: LucideIcon; Page: ComponentType<{ id?: string }> }> = {
   jobs: { title: "Jobs", Icon: ListChecks, Page: JobsPage },
+  review: { title: "Review", Icon: Eye, Page: ReviewPage },
   applications: { title: "Applications", Icon: FileCheck2, Page: ApplicationsPage },
   questions: { title: "Questions", Icon: CircleHelp, Page: QuestionsPage },
   profile: { title: "Profile", Icon: UserRound, Page: ProfilePage },
@@ -27,7 +30,7 @@ function currentPage() {
 
 export function App() {
   const [{ name: page, id }, setPage] = useState<{ name: string; id?: string }>(currentPage);
-  const openQuestions = useQuestions().data?.open.length ?? 0;
+  const waiting: Record<string, number | undefined> = { questions: useQuestions().data?.open.length, review: useWork().data?.counts.ready };
   const { connected } = useLiveUpdates();
   useUnsavedWarning();
   useEffect(() => {
@@ -47,7 +50,7 @@ export function App() {
             <a key={name} href={`#/${name}`} aria-current={name === page ? "page" : undefined}
               className="flex items-center gap-2 rounded-md px-3 py-1.5 text-muted hover:text-ink aria-[current]:bg-page aria-[current]:font-semibold aria-[current]:text-ink">
               <Icon aria-hidden className="size-4" />{title}
-              {name === "questions" && openQuestions > 0 && <span className="rounded-full bg-warn px-2 text-sm font-semibold text-on-warn tabular-nums">{openQuestions}<span className="sr-only"> to answer</span></span>}
+              {(waiting[name] ?? 0) > 0 && <span className="rounded-full bg-warn px-2 text-sm font-semibold text-on-warn tabular-nums">{waiting[name]}<span className="sr-only"> waiting for you</span></span>}
             </a>
           ))}
         </nav>

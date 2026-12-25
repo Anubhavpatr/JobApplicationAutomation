@@ -6,13 +6,18 @@ export const option = (name: string) => options.get(name) ?? "";
 export const [, platform, job] = location.pathname.split("/");
 
 export type Answers = Record<string, string>;
-export const show = (page: ReactNode) => createRoot(document.getElementById("root")!).render(page);
+export const show = (page: ReactNode) => createRoot(document.getElementById("root")!).render(location.pathname.endsWith("/thanks") ? <Sent /> : page);
 
 /** Sends the answers and shows what the real sites can show afterwards. */
 export function useSubmit(answers: Answers) {
   const [after, setAfter] = useState("");
   const submit = async () => {
     const outcome = option("after") || "confirm";
+    if (outcome === "page") { // the browser leaves for another page at once
+      navigator.sendBeacon("/submissions", JSON.stringify({ platform, job, answers }));
+      location.assign(`${location.pathname}/thanks`);
+      return;
+    }
     if (!["captcha", "error"].includes(outcome)) await fetch("/submissions", { method: "POST", body: JSON.stringify({ platform, job, answers }) });
     setAfter(outcome);
   };

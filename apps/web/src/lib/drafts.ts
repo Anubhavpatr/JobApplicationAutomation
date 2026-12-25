@@ -15,6 +15,8 @@ function subscribe(listener: () => void) {
 export const getDraft = <T>(name: string) => drafts.get(name) as T | undefined;
 export const hasDrafts = () => drafts.size > 0;
 
+export const useHasDrafts = (prefix: string) => useSyncExternalStore(subscribe, () => [...drafts.keys()].some((name) => name.startsWith(prefix)));
+
 export function setDraft(name: string, value: unknown) {
   if (value === undefined) drafts.delete(name);
   else drafts.set(name, value);

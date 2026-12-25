@@ -1,4 +1,4 @@
-import type { Answer, FormField, Profile } from "@jobpilot/contracts";
+import { takesLetterText, type Answer, type FormField, type Profile } from "@jobpilot/contracts";
 import { z } from "zod";
 import { resumeText } from "../../text/resume-text.ts";
 import { askAi, askAiEach } from "../ai/ai.service.ts";
@@ -6,7 +6,7 @@ import { checkSentences } from "../../truth/truth.rules.ts";
 import type { ApplicationJob } from "../jobs/jobs.service.ts";
 import { findSavedAnswer } from "../questions/questions.service.ts";
 import { fitToField } from "../questions/questions.rules.ts";
-import { answerFromFacts, isFile, isOpenEnded, isQuoted, onlyTheUserMayAnswer, takesCoverLetter } from "./answering.rules.ts";
+import { answerFromFacts, isFile, isOpenEnded, isQuoted, onlyTheUserMayAnswer } from "./answering.rules.ts";
 
 const FROM_RESUME = `You answer job application questions using only the applicant's resume, given above.
 If the resume states the answer outright, set "stated" to true, give the answer in "values", and copy the exact supporting words from the resume into "evidence", character for character.
@@ -28,17 +28,25 @@ const LONGEST_ADVERT = 8_000;
 export interface OpenQuestion { field: FormField; suggestion: string }
 export interface Chosen { answers: Answer[]; open: OpenQuestion[] }
 
+/** Answers that were already reviewed, as far as they still fit the form. The letter is not one of them, because it can be edited. */
+export const keepReviewed = (fields: FormField[], reviewed: Answer[]) => reviewed.filter(({ key, values, source }) => {
+  const field = fields.find((item) => item.key === key);
+  return field && source !== "cover_letter" && !takesLetterText(field) && (values.length ? fitToField(values, field) : !field.required);
+});
+
 /** Chooses each answer in the order of section 4 of the spec. Whatever is required and still unknown goes to the user. */
-export async function chooseAnswers(fields: FormField[], job: ApplicationJob, { facts, resume }: Profile, coverLetter: () => Promise<string>): Promise<Chosen> {
+export async function chooseAnswers(fields: FormField[], job: ApplicationJob, { facts, resume }: Profile, coverLetter: () => Promise<string | undefined>): Promise<Chosen> {
   const employers = resume.experience.map(({ company }) => company);
   const answers = new Map<string, Answer>();
   const suggestions = new Map<string, string>();
   const unanswered = (test: (field: FormField) => boolean) => fields.filter((field) => !isFile(field) && !answers.has(field.key) && test(field));
   const add = (field: FormField, answer: Omit<Answer, "key">) => answers.set(field.key, { key: field.key, ...answer });
 
-  for (const field of unanswered(takesCoverLetter)) {
-    const letter = fitToField([await coverLetter()], field);
+  for (const field of unanswered(takesLetterText)) {
+    const text = await coverLetter();
+    const letter = text && fitToField([text], field);
     if (letter) add(field, { values: letter, source: "cover_letter" });
+    else if (!field.required) add(field, { values: [], source: "blank" });
   }
   for (const field of unanswered(() => true)) {
     const fact = answerFromFacts(field, facts) ?? (await findSavedAnswer(field, job, employers));
@@ -46,7 +54,7 @@ export async function chooseAnswers(fields: FormField[], job: ApplicationJob, { 
   }
 
   // Optional questions are worth a request too: a stated answer can help, and most are remembered for the next form.
-  const askable = unanswered((field) => !onlyTheUserMayAnswer(field) && !isOpenEnded(field));
+  const askable = unanswered((field) => !onlyTheUserMayAnswer(field) && !isOpenEnded(field) && !takesLetterText(field));
   if (askable.length) {
     const material = resumeText(resume);
     const replies = await askAiEach({

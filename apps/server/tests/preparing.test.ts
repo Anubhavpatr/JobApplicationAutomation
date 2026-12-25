@@ -1,110 +1,19 @@
-import { emptyProfile, SettingsSchema, type ApplicationDetail, type ApplicationState } from "@jobpilot/contracts";
-import type { FastifyInstance } from "fastify";
-import { extractText, getDocumentProxy } from "unpdf";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { startTestForms } from "../../../tests/test-form/server.ts";
-import { createServer } from "../src/app/server.ts";
-import { pool, query } from "../src/database/postgres/connection.ts";
-import { qdrant } from "../src/database/qdrant/connection.ts";
+import type { ApplicationDetail } from "@jobpilot/contracts";
+import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
+import { query } from "../src/database/postgres/connection.ts";
 import * as applications from "../src/features/applications/applications.repository.ts";
-import { startApplicationWorkers } from "../src/workers/application-workers.ts";
-import { startFakeAi } from "./support/fake-ai.ts";
+import { getMasterResume } from "../src/features/profile/profile.service.ts";
+import { addJob, ai, answerAll, call, carefulAi, close, configure, detail, forms, lever, pdfText, profile, questions, queue, reset, sentence, start, stop, until, written } from "./support/bench.ts";
 
 vi.setConfig({ testTimeout: 180_000, hookTimeout: 60_000 });
-vi.mock("../src/integrations/embeddings/embeddings.ts", () => ({
-  EMBEDDING_SIZE: 384,
-  embed: async (texts: string[]) => texts.map((text) => {
-    const vector = new Array(384).fill(0.001);
-    for (const word of text.toLowerCase().match(/[a-z]+/g) ?? []) vector[[...word].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 384, 7)] += 1;
-    return vector;
-  }),
-}));
+vi.mock("../src/integrations/embeddings/embeddings.ts", () => import("./support/fake-embeddings.ts"));
 
-let app: FastifyInstance;
-let ai: Awaited<ReturnType<typeof startFakeAi>>;
-let forms: Awaited<ReturnType<typeof startTestForms>>;
-let stopWorkers: (() => Promise<void>) | undefined;
-
-const profile = {
-  facts: { ...emptyProfile().facts, fullName: "Asha Rao", email: "asha@example.com", phone: "+61 400 000 000", city: "Melbourne", country: "Australia" },
-  resume: {
-    ...emptyProfile().resume, summary: "Backend engineer who likes payments.", skills: ["Java", "SQL"],
-    experience: [{ id: "a", company: "Example Bank", title: "Engineer", location: "Pune", start: "2022", end: "", bullets: ["Built payment services in Java for 40 stores", "Wrote SQL reports"] }],
-  },
-};
-const sentence = (text: string, about = "applicant") => ({ text, about });
-const written = (change: object = {}) => ({
-  summary: "Engineer who likes payments.", skills: ["SQL", "Java"], projects: [],
-  roles: [{ number: 1, bullets: [{ source: 2, text: "Created SQL reports" }, { source: 1, text: "Built Java payment services for 40 stores" }] }],
-  letter: [{ sentences: [sentence("I built payment services in Java at Example Bank.")] }, { sentences: [sentence("This job is about Java.", "job")] }], ...change,
-});
-
-/** Answers each kind of request the way a careful AI would. */
-function carefulAi(change: { documents?: object; resumeAnswers?: (question: string) => object | undefined } = {}) {
-  ai.answerWith((request) => {
-    const { messages } = JSON.parse(request);
-    const all = JSON.stringify(messages);
-    const input: string = messages.at(-1).content;
-    if (all.includes("You write a resume and a cover letter")) return { text: JSON.stringify(written(change.documents)) };
-    if (all.includes("You write a cover letter")) return { text: JSON.stringify({ letter: written().letter }) };
-    if (all.includes("You draft answers")) return { text: JSON.stringify({ drafts: [{ number: 1, sentences: [sentence("I built payment services in Java.")] }] }) };
-    if (all.includes("numbered list of separate questions")) {
-      const questions: { number: number; question: string }[] = JSON.parse(input.slice(input.lastIndexOf("[{\"number\"")));
-      return { text: JSON.stringify({ answers: questions.map(({ number, question }) => ({ number, answer: change.resumeAnswers?.(question) ?? { stated: false, values: [], evidence: "" } })) }) };
-    }
-    return { text: JSON.stringify({ same: true }) };
-  });
-}
-
-beforeAll(async () => {
-  [ai, forms, app] = await Promise.all([startFakeAi(), startTestForms(), createServer()]);
-  await app.ready();
-});
-beforeEach(async () => {
-  ai.reset(); forms.submissions.length = 0;
-  await query("truncate settings, provider_keys, profile, sources, jobs, applications, questions restart identity cascade");
-  await query("update work set paused = false");
-  if ((await qdrant.collectionExists("test_questions")).exists) await qdrant.deleteCollection("test_questions");
-  await configure();
-  await call("PUT", "/profile", profile);
-  carefulAi();
-});
+beforeEach(reset);
 afterEach(async () => {
-  await stopWorkers?.(); stopWorkers = undefined;
+  await stop();
   expect(forms.submissions).toEqual([]); // preparing never sends a form
 });
-afterAll(async () => { await app.close(); await Promise.all([ai.stop(), forms.stop()]); await pool.end(); });
-
-async function call(method: "GET" | "PUT" | "POST" | "DELETE", url: string, body?: object) {
-  const response = await app.inject({ method, url: `/api${url}`, headers: { host: "localhost:4100" }, ...(body ? { payload: body } : {}) });
-  return { status: response.statusCode, body: response.headers["content-type"]?.includes("json") ? response.json() : response.rawPayload };
-}
-const configure = (change: object = {}) => call("PUT", "/settings", SettingsSchema.parse({ provider: "custom", customBaseUrl: ai.url, models: { custom: "fake" }, reuseAiAnswers: false, ...change }));
-async function addJob(form: string, { company = `Company ${form}`, place = "AU.07.2158177", description = "Java and Kubernetes", score = 50 } = {}): Promise<number> {
-  const [source] = await query<{ id: number }>("insert into sources(board, company_id, company) values ('lever', $1, $1) on conflict (board, company_id) do update set enabled = true returning id::int", [company]);
-  const [{ id }] = await query<{ id: number }>(`insert into jobs(source_id, external_id, title, title_words, location, place_keys, remote, url, form_url, description, score, missing_skills)
-    values ($1, $2, 'Engineer', '{engineer}', 'Melbourne', $3, false, 'https://example.com', $4, $5, $6, '{Kubernetes}') returning id::int`, [source.id, `${form}-${Math.random()}`, place ? [place] : [], `${forms.url}/${form}`, description, score]);
-  return id;
-}
-const queue = async (...jobIds: number[]) => (await call("POST", "/applications", { jobIds })).body;
-const detail = async (id: number): Promise<ApplicationDetail> => (await call("GET", `/applications/${id}`)).body;
-/** Waits for a state. Gives up at once if the application failed instead. */
-const until = (id: number, state: ApplicationState) => vi.waitUntil(async () => {
-  const application = await detail(id);
-  if (application.state === "failed" && state !== "failed") throw new Error(`Application ${id} failed: ${application.note}`);
-  return application.state === state && application;
-}, { timeout: 75_000, interval: 100 }) as Promise<ApplicationDetail>;
-const start = async () => { stopWorkers = await startApplicationWorkers(); };
-const questions = async () => (await call("GET", "/questions")).body;
-async function answerAll(answers: Record<string, string>) {
-  for (const { id, text } of (await questions()).open) {
-    const found = Object.entries(answers).find(([part]) => text.includes(part));
-    if (!found) throw new Error(`No answer in this test for: ${text}`);
-    expect((await call("PUT", `/questions/${id}`, { values: [found[1]] })).status).toBe(200);
-  }
-}
-const pdfText = async (id: number, file: "resume" | "letter") => (await extractText(await getDocumentProxy(new Uint8Array((await call("GET", `/applications/${id}/files/${file}`)).body)), { mergePages: true })).text;
-const lever = { "Notice period": "4 weeks", sponsorship: "No" };
+afterAll(close);
 
 it("asks once, and one answer releases every application that waits for it", async () => {
   await queue(await addJob("lever/1"), await addJob("lever/2"), await addJob("lever/3"));
@@ -204,7 +113,7 @@ it("queues the best jobs, once each and within the limit for a company", async (
   const same = [90, 80, 70, 60].map((score) => addJob("lever/1", { company: "Acme", score }));
   await Promise.all(same); await addJob("lever/1", { company: "Beta", score: 65 }); await addJob("lever/1", { company: "Low", score: 10 });
   await call("PUT", "/search", { titles: [], places: [], excludedWords: [], remoteOnly: false, includeUnplacedRemote: false, maxAgeDays: 0 });
-  const fingerprint = (await import("../src/features/profile/profile.service.ts")).getMasterResume();
+  const fingerprint = getMasterResume();
   await query("update jobs set scored_for = $1", [(await fingerprint)!.fingerprint]);
   expect((await call("POST", "/applications", { best: 10, minScore: 50 })).body).toEqual({ queued: 4, overCompanyLimit: 1, notAvailable: 0 });
   expect((await call("POST", "/applications", { best: 10, minScore: 50 })).body).toEqual({ queued: 0, overCompanyLimit: 1, notAvailable: 0 });
@@ -213,7 +122,7 @@ it("queues the best jobs, once each and within the limit for a company", async (
   expect((await call("GET", "/jobs")).body.jobs.filter(({ applicationState }: { applicationState: string | null }) => applicationState === "queued")).toHaveLength(4);
 
   // Many workers asking at once never get the same application, nor two of one company.
-  const claimed = (await Promise.all(Array.from({ length: 12 }, () => applications.claimNext()))).filter((id) => id !== undefined);
+  const claimed = (await Promise.all(Array.from({ length: 12 }, () => applications.claimNext()))).flatMap((claimed) => claimed?.id ?? []);
   expect(new Set(claimed).size).toBe(claimed.length);
   const [{ most }] = await query<{ most: number }>("select max(count)::int most from (select count(*) from applications a join jobs j on j.id = a.job_id where state = 'preparing' group by source_id) x");
   expect(most).toBe(1);

@@ -21,14 +21,16 @@ export async function addApplications(jobIds: number[]): Promise<number> {
  * Takes the next application for one worker. A company's applications are prepared one at a time. The lock makes workers
  * take turns, so each sees what the one before it took.
  */
-export async function claimNext(): Promise<number | undefined> {
+export interface Claimed { id: number; state: "preparing" | "submitting" }
+
+export async function claimNext(): Promise<Claimed | undefined> {
   const client = await pool.connect();
   try {
     await client.query("begin");
     await client.query("lock table work in share row exclusive mode");
-    const { rows } = await client.query<{ id: number }>(CLAIM);
+    const { rows } = await client.query<Claimed>(CLAIM);
     await client.query("commit");
-    return rows[0]?.id;
+    return rows[0];
   } catch (error) {
     await client.query("rollback");
     throw error;
@@ -37,11 +39,11 @@ export async function claimNext(): Promise<number | undefined> {
   }
 }
 
-const CLAIM = `update applications set state = 'preparing', note = null, attempts = attempts + 1, updated_at = now() where id = (
+const CLAIM = `update applications set state = case state when 'approved' then 'submitting' else 'preparing' end, note = null, attempts = attempts + 1, updated_at = now() where id = (
       select a.id from applications a join jobs j on j.id = a.job_id join sources s on s.id = j.source_id
-      where a.state = 'queued' and not exists (select 1 from applications busy join jobs bj on bj.id = busy.job_id join sources bs on bs.id = bj.source_id
+      where a.state in ('queued', 'approved') and not exists (select 1 from applications busy join jobs bj on bj.id = busy.job_id join sources bs on bs.id = bj.source_id
         where busy.state in ('preparing', 'submitting') and lower(bs.company) = lower(s.company))
-      order by a.id limit 1 for update of a skip locked) returning id::int`;
+      order by a.state = 'approved' desc, a.id limit 1 for update of a skip locked) returning id::int, state`;
 
 /** After a crash: nothing was sent while preparing, so it can start again. One that keeps failing is not tried forever. */
 export async function recoverPreparing() {
@@ -52,11 +54,57 @@ export async function recoverPreparing() {
     insert into application_events(application_id, message) select id, 'Preparation was interrupted' from recovered`);
 }
 
+/** After a crash while submitting: only if Submit was certainly not pressed may it be sent. */
+export async function recoverSubmitting() {
+  await query(`with recovered as (
+      update applications set state = case when submit_pressed_at is null then 'approved' else 'check_result' end, updated_at = now(),
+        note = case when submit_pressed_at is not null then 'JobPilot stopped after Submit was pressed. Check your email or the company''s site.' end
+      where state = 'submitting' returning id)
+    insert into application_events(application_id, message) select id, 'Submitting was interrupted' from recovered`);
+}
+
+/** Must succeed before Submit is pressed. It can do so only once for each application, ever. */
+export async function recordSubmitPressed(id: number): Promise<boolean> {
+  return (await query(`with pressed as (update applications set submit_pressed_at = now() where id = $1 and state = 'submitting' and submit_pressed_at is null returning id)
+    insert into application_events(application_id, message) select id, 'Submit pressed' from pressed returning id`, [id])).length > 0;
+}
+
+// The dashboard gets times in milliseconds, but Postgres is more precise.
+const IS_REVIEWED = "id = $1 and state = 'ready' and date_trunc('milliseconds', updated_at) = $2";
+
+export async function approve(id: number, updatedAt: string): Promise<boolean> {
+  return (await query(`with approved as (update applications set state = 'approved', note = null, review_note = null, updated_at = now() where ${IS_REVIEWED} returning id)
+    insert into application_events(application_id, message) select id, 'You approved it' from approved returning id`, [id, updatedAt])).length > 0;
+}
+
+interface Edit { answers?: Answer[]; letter?: { text: string; send: boolean; changed: boolean } }
+
+/** Saves an edit and fills the form in again. All other answers and the documents stay as they were reviewed. */
+export async function prepareAgain(id: number, updatedAt: string, { answers, letter }: Edit, message: string): Promise<boolean> {
+  return (await query(`with edited as (update applications set state = 'queued', note = null, keep_answers = true, updated_at = now(), answers = coalesce($3, answers),
+        cover_letter = coalesce($4, cover_letter), send_letter = coalesce($5, send_letter), letter_changed = letter_changed or coalesce($6, false), letter_problems = case when $6 then '[]' else letter_problems end
+      where ${IS_REVIEWED} returning id)
+    insert into application_events(application_id, message) select id, $7 from edited returning id`,
+    [id, updatedAt, answers ? JSON.stringify(answers) : null, letter?.text ?? null, letter?.send ?? null, letter?.changed ?? null, message])).length > 0;
+}
+
+/** The form is not the one that was approved. It is prepared again, which ends in review or with a new question. */
+export async function returnChanged(id: number, reason: string) {
+  await query(`with changed as (update applications set state = 'queued', note = null, review_note = $2, keep_answers = true, updated_at = now() where id = $1 and state = 'submitting' and submit_pressed_at is null returning id)
+    insert into application_events(application_id, message) select id, $2 from changed`, [id, reason]);
+}
+
 /** Changes the state only if that is allowed from the current one. Returns whether it happened. */
 export async function moveTo(id: number, state: ApplicationState, message: string, note: string | null = null): Promise<boolean> {
   return (await query(`with moved as (update applications set state = $2, note = $4, attempts = case when $2 in ('needs_answers', 'ready', 'failed') then 0 else attempts end, updated_at = now()
       where id = $1 and state = any($5) returning id)
     insert into application_events(application_id, message) select id, $3 from moved returning id`, [id, state, message, note, statesBefore(state)])).length > 0;
+}
+
+/** Keeps the reason it came back to review, if there is one. */
+export async function markReady(id: number) {
+  await query(`with ready as (update applications set state = 'ready', note = review_note, attempts = 0, keep_answers = false, updated_at = now() where id = $1 and state = 'preparing' returning id)
+    insert into application_events(application_id, message) select id, 'Ready for review' from ready`, [id]);
 }
 
 /** Queues every application that waited for an answer and now has them all. */
@@ -66,15 +114,16 @@ export async function releaseAnswered() {
     insert into application_events(application_id, message) select id, 'All questions are answered, so it continues' from released returning id`)).length;
 }
 
+export interface ForPreparing extends StoredDocuments { jobId: number; sendLetter: boolean; letterChanged: boolean; keepAnswers: boolean; answers: Answer[] }
 export interface StoredDocuments { resume: Resume | null; resumeNotes: string[]; coverLetter: string; letterProblems: string[]; documentsFor: string | null }
 
-export async function readForPreparing(id: number): Promise<(StoredDocuments & { jobId: number }) | undefined> {
-  return (await query<StoredDocuments & { jobId: number }>(`select job_id::int as "jobId", resume, resume_notes as "resumeNotes", cover_letter as "coverLetter", letter_problems as "letterProblems",
-    documents_for as "documentsFor" from applications where id = $1`, [id]))[0];
+export async function readForPreparing(id: number): Promise<ForPreparing | undefined> {
+  return (await query<ForPreparing>(`select job_id::int as "jobId", resume, resume_notes as "resumeNotes", cover_letter as "coverLetter", letter_problems as "letterProblems",
+    documents_for as "documentsFor", send_letter as "sendLetter", letter_changed as "letterChanged", keep_answers as "keepAnswers", answers from applications where id = $1`, [id]))[0];
 }
 
 export async function writeDocuments(id: number, documents: StoredDocuments) {
-  await query("update applications set resume = $2, resume_notes = $3, cover_letter = $4, letter_problems = $5, documents_for = $6 where id = $1",
+  await query("update applications set resume = $2, resume_notes = $3, cover_letter = $4, letter_problems = $5, documents_for = $6, letter_changed = false where id = $1",
     [id, JSON.stringify(documents.resume), JSON.stringify(documents.resumeNotes), documents.coverLetter, JSON.stringify(documents.letterProblems), documents.documentsFor]);
 }
 
@@ -95,7 +144,7 @@ export async function listApplications({ page, state }: ApplicationQuery): Promi
 }
 
 export async function readApplication(id: number): Promise<ApplicationDetail | undefined> {
-  const [row] = await query<ApplicationDetail>(`select ${COLUMNS}, j.url, j.id::int as "jobId", j.missing_skills as "missingSkills", a.resume_notes as "resumeNotes", a.cover_letter as "coverLetter",
+  const [row] = await query<ApplicationDetail>(`select ${COLUMNS}, j.url, j.form_url as "formUrl", j.id::int as "jobId", j.missing_skills as "missingSkills", a.resume_notes as "resumeNotes", a.cover_letter as "coverLetter", a.send_letter as "sendLetter",
     a.letter_problems as "letterProblems", a.fields, a.answers, a.form_problems as "formProblems", a.documents_for is not null as "hasDocuments", a.has_screenshot as "hasScreenshot",
     (select coalesce(jsonb_agg(jsonb_build_object('at', at, 'message', message) order by id desc), '[]') from application_events where application_id = a.id) as events ${FROM} where a.id = $1`, [id]);
   return row && toText(row);

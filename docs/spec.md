@@ -9,21 +9,13 @@ such as the MVP, delivers part of it and has its own folder in `changes/`. Techn
 Requirements have IDs so that changes, plans and tests can refer to them. Items marked **(proposed)** are
 suggestions the user has not confirmed.
 
+Only what is built, or covered by a change's `intent.md`, belongs here. Ideas for later are in [STATUS.md](STATUS.md).
+
 **Changes so far**
 
 | Change | Covers | Details |
 | --- | --- | --- |
-| MVP, the basic version | Everything here except the later features below | [intent](changes/mvp/intent.md), [plan](changes/mvp/plan.md) |
-
-**Later features**, each to be added as its own change:
-
-- More job sources used in Australia (planned next, after the MVP)
-- Auto-submit: SUB-6, and the auto-submit parts of other requirements
-- Bulk approval: REV-5
-- Answering questions from the extension: part of EXT-1
-- Adding jobs and boards from the extension: EXT-2
-- Accounts, with registering and logging in: ACC-1 to ACC-11, and the "Accountable" rule in section 3
-- Deployment to a server: DEP-4. Needs accounts first
+| MVP, the basic version | Everything here | [intent](changes/mvp/intent.md), [plan](changes/mvp/plan.md) |
 
 ## Problem statement
 
@@ -49,7 +41,7 @@ The product succeeds if all of these hold. Numbers marked **(proposed)** need th
 
 **Always, with no exceptions**
 
-- **SC-1** No application is sent without the user's approval, except under the auto-submit rule in section 3.
+- **SC-1** No application is sent without the user's approval.
 - **SC-2** No job is applied to twice.
 - **SC-3** No resume or cover letter contains a claim the master resume does not support.
 - **SC-4** Every prepared application has its own resume PDF and cover letter PDF, created by the backend.
@@ -74,14 +66,13 @@ fail measure.
 
 ## 1. Users and parts
 
-People who apply for jobs. Each registers an account and logs in, and everything they add or do belongs to that account
-(ACC). Until the accounts change is built, there is one user on their own computer and no login.
+One person who applies for jobs, on their own computer. There is no login.
 
 | Part | Purpose |
 | --- | --- |
 | Backend | Finds jobs, prepares and submits applications, stores everything |
 | Dashboard | Where the user sets up, reviews, answers and tracks |
-| Browser extension | Fills forms in the user's own Chrome, adds jobs from supported pages, shows questions |
+| Browser extension | Fills forms in the user's own Chrome, and shows what is waiting |
 | Postgres | Main record of jobs, applications, questions, answers and settings |
 | Vector database | Finds similar questions, relevant resume passages, matching jobs and reusable AI answers |
 | Cache | Keeps recent AI answers so the same work is not paid for twice |
@@ -94,7 +85,7 @@ what was read from it. Set job preferences. Jobs then sync and are ranked.
 **Applying in bulk.** Choose "queue the best N". Workers prepare applications in parallel. Answer any new
 questions. Review the prepared applications one after another and approve. Watch the results arrive.
 
-**Answering a question.** A question appears live in the dashboard and extension. The user answers once,
+**Answering a question.** A question appears live in the dashboard. The user answers once,
 and every application waiting only for that answer continues without further action.
 
 **Finishing by hand.** An application needs the user, for example because of a CAPTCHA. The user opens it
@@ -106,14 +97,11 @@ in Chrome, the extension fills it in, and the user checks it, solves the CAPTCHA
   dates, numbers or skills that are not in the master resume. Cover letters follow the same limits when
   describing the user. Code enforces this, not only the prompt.
   Skills a job wants but the resume lacks are shown to the user, who can add them if they are true.
-- **No surprise submissions.** Nothing is submitted without approval unless auto-submit is on and every
-  answer is a profile fact or an exact saved answer. Drafts and similarity matches never qualify.
+- **No surprise submissions.** Nothing is submitted without the user's approval.
 - **Files stay local until approval.** Preparing a form does not upload the resume or cover letter.
 - **Never submit twice.** If the outcome of a submission is unclear, it is marked "Check result" and is
   not retried automatically.
 - **No CAPTCHA bypassing** and no disguising the browser. Those go to the user.
-- **Accountable.** Every resume, answer, key, application and submission belongs to exactly one account, and no account can
-  see, use or change another's. The history shows which account did what.
 - **Local and private.** Services can be reached from this computer only (127.0.0.1), also when they run in Docker. API keys are encrypted at rest and never sent
   back to the dashboard. Resume text is sent only to the AI provider the user picks.
 
@@ -135,31 +123,6 @@ never answered by the AI. They come only from the user. Work-authorisation answe
 country, because the right answer changes with the job's location.
 
 ## 5. Functional requirements
-
-### Accounts
-
-- **ACC-1** A person registers with an email address and a password, then logs in with them.
-- **ACC-2** Without logging in, only the register and login pages work. This covers every page, request, file and live
-  update, and is enforced by the backend, not only hidden in the dashboard.
-- **ACC-3** These belong to one account: profile and resume, documents, applications, questions and saved answers, job
-  preferences and scores, AI provider and keys, and settings. The public job list and company boards are shared.
-- **ACC-4** Rules about "once" apply to each account: one application per job, the per-company cap, and asking a question
-  once. A saved answer or stored AI answer is never used for another account, neither exactly nor by meaning.
-- **ACC-5** Workers act for the account that queued the application, with its resume, answers and AI key. One account's
-  long queue does not hold up the others.
-- **ACC-6** Passwords are stored only as slow, salted hashes, never as text, and never appear in logs. A new password has at
-  least 12 characters and is not a commonly used one **(proposed)**.
-- **ACC-7** A login ends when the user logs out, and after 30 days without use **(proposed)**. Changing the password
-  logs out every other device.
-- **ACC-8** Repeated wrong passwords are slowed down. Logging in and registering do not reveal whether an email address
-  already has an account.
-- **ACC-9** The extension is connected to one account by its user, who can disconnect it. It only gets that account's
-  applications.
-- **ACC-10** Each account has an activity record: logins, failed logins, password and key changes, and each application
-  queued, approved, submitted or skipped, with the time. It holds no passwords, keys or resume text, and cannot be edited
-  in the dashboard.
-- **ACC-11** Data from before accounts existed goes to the first account registered on that computer. The user can later
-  delete an account, together with everything that belongs to it.
 
 ### Profile and resume
 
@@ -226,7 +189,6 @@ country, because the right answer changes with the job's location.
   form has a cover letter text box instead, use the same text. If the form accepts neither, keep the letter with
   the application and do not send it.
 - **COV-5** The user can edit the letter or choose not to send it during review. Editing creates a new PDF.
-- **COV-6** A cover letter counts as an AI draft, so an application that would send one always waits for review.
 - **COV-7** Keep the exact PDF that was sent with its application.
 
 ### Answering questions
@@ -253,7 +215,6 @@ country, because the right answer changes with the job's location.
   filled form.
 - **REV-3** Highlight drafts, similarity matches, and required fields that need attention.
 - **REV-4** The user can approve, edit an answer, or skip, using the mouse or keyboard.
-- **REV-5** Bulk approval is available for selected applications. Drafts are pointed out before confirming.
 - **REV-6** Editing an answer returns the application to preparation, then to review.
 
 ### Submitting
@@ -264,13 +225,10 @@ country, because the right answer changes with the job's location.
 - **SUB-3** Record success only when the site confirms it.
 - **SUB-4** Hand over to the user on a CAPTCHA, emailed code, validation error or unsupported field.
 - **SUB-5** If the result is unclear, mark it "Check result". The user sets the outcome.
-- **SUB-6** Auto-submit is off by default and follows the conditions in section 3. Optional questions left
-  blank do not prevent it.
 
 ### Browser extension
 
-- **EXT-1** Show connection status, waiting reviews and open questions. Questions can be answered there.
-- **EXT-2** On a supported job page, add the job or its company's board.
+- **EXT-1** Show connection status, waiting reviews and open questions.
 - **EXT-3** Fill a prepared application, including the resume and cover letter PDFs, on request. It never presses Submit.
 - **EXT-4** Recognise the confirmation page and mark the application submitted. The user can also do this by
   hand.
@@ -280,8 +238,8 @@ country, because the right answer changes with the job's location.
 
 - **SET-1** Switch the AI provider and model, enter keys, and test the connection.
 - **SET-2** Keys can be replaced or removed but never viewed again.
-- **SET-3** Change the number of workers, per-company cap, similarity threshold, sync interval, resume
-  tailoring and auto-submit.
+- **SET-3** Change the number of workers, per-company cap, similarity threshold, sync interval and resume
+  tailoring.
 - **SET-4** Changes apply without a restart.
 - **SET-5** Turn the reuse of AI answers on or off, clear what is stored, and see how many answers were reused and how
   many requests were sent.
@@ -317,13 +275,11 @@ The aim is to use fewer AI tokens without ever giving a job an answer that was m
 | Needs answers | Waiting for the user's answers | Queued |
 | Ready | Waiting for review | Approved, Queued (after an edit), Skipped |
 | Approved | Waiting to be submitted | Submitting |
-| Submitting | A worker is sending it | Submitted, Needs you, Check result, Ready |
+| Submitting | A worker is sending it | Submitted, Needs you, Check result, Ready, Approved (if stopped before Submit was pressed) |
 | Needs you | The user must finish it in Chrome | Submitted, Skipped |
 | Check result | Submit was pressed but the outcome is unclear | Submitted, Needs you |
 | Failed | An error stopped preparation | Queued (retry), Skipped |
 | Submitted, Skipped | Finished | None |
-
-With auto-submit on, a fully certain application goes from Preparing straight to Approved.
 
 **After a crash:** Preparing returns to Queued. Submitting returns to Approved only if Submit had not been
 pressed; otherwise it becomes Check result.
@@ -332,16 +288,13 @@ pressed; otherwise it becomes Check result.
 
 | Screen | Contents |
 | --- | --- |
-| Register and log in | The only pages available without logging in |
-| Overview | Count in each state, what needs the user now, recent activity |
 | Jobs | Job title and location choices, ranked list with search and filters, job details, queue actions |
 | Review | Applications to approve, with keyboard shortcuts |
 | Applications | Every application, its state and its history |
 | Questions | Open questions first, then saved answers |
 | Profile | Resume upload, master resume, profile facts |
 | Sources | Company boards, last sync, errors |
-| Settings | AI provider, workers, limits, auto-submit |
-| Account | Password, connected extension, activity record, log out, delete account |
+| Settings | AI provider, workers, limits |
 
 All screens update live. If the connection drops, the dashboard says so, reconnects and reloads.
 
@@ -349,9 +302,6 @@ All screens update live. If the connection drops, the dashboard says so, reconne
 
 | Record | Holds |
 | --- | --- |
-| Account | Email address, password hash, when it was created |
-| Login | Account, device, start, last use |
-| Activity | Account, what happened and when |
 | Source | Platform, company, enabled, last sync, last error |
 | Job | Details, description, link, score, matched and missing skills, open or closed |
 | Application | Job, state, tailored resume, cover letter, both PDFs, form fields, answers with origins, screenshot, timestamps |
@@ -360,8 +310,6 @@ All screens update live. If the connection drops, the dashboard says so, reconne
 | Application question | Which applications wait for which questions |
 | Profile | Facts and master resume |
 | Settings | Preferences, limits and encrypted keys |
-
-Every record except Source and Job names the account it belongs to. A job's score and skills are kept for each account.
 
 The vector database holds embeddings for questions, resume passages and jobs. All of it can be rebuilt
 from Postgres, except reusable AI answers, which are simply asked for again. PDFs and screenshots are files on disk,
@@ -411,8 +359,6 @@ CAPTCHAs, so it should be set after measuring.
 - **DEP-2** The image contains no secrets, resumes or other personal data. Those stay in a data folder outside it, shared
   with the non-Docker way of running, so switching between the two loses nothing.
 - **DEP-3** The application runs as an ordinary user inside its container, reports whether it is healthy, and stops cleanly.
-- **DEP-4** The same image can later be deployed to a server. It **must not** be reachable from the
-  internet until accounts (ACC) are built and HTTPS is used. The change that deploys it settles where it runs.
 
 ### Automatic checks (CI)
 
@@ -437,32 +383,22 @@ Run against a local test form. Each change also has its own "Done when" list.
 5. **Crash while submitting.** The backend stops after Submit is pressed. After a restart, nothing is sent
    twice.
 6. **Changed form.** A required question appears after approval. The application is not submitted.
-7. **Auto-submit with a draft.** Auto-submit is on, but one answer is a draft. The application waits for
-   review.
-8. **CAPTCHA.** The worker stops, and the extension fills the form for the user to finish.
-9. **Provider switch.** Changing the provider applies to the next AI request without a restart.
-10. **Files for every application.** Two jobs are prepared. Each has its own resume PDF and cover letter PDF, with
+7. **CAPTCHA.** The worker stops, and the extension fills the form for the user to finish.
+8. **Provider switch.** Changing the provider applies to the next AI request without a restart.
+9. **Files for every application.** Two jobs are prepared. Each has its own resume PDF and cover letter PDF, with
     selectable text and content suited to that job, and the master resume is unchanged.
-11. **Cover letter placement.** Of three forms, one takes a cover letter file, one has a text box and one has
+10. **Cover letter placement.** Of three forms, one takes a cover letter file, one has a text box and one has
     neither. The letter is attached, pasted in and not sent, in that order.
-12. **Same AI request twice.** The second one is answered without calling the provider.
-13. **Similar wording, different meaning.** "Have you used Java for 3 years?" does not reuse the answer to "Have you used
+11. **Same AI request twice.** The second one is answered without calling the provider.
+12. **Similar wording, different meaning.** "Have you used Java for 3 years?" does not reuse the answer to "Have you used
     Java for 5 years?", and neither does the same question after the resume changes.
-14. **Cache stopped.** With Redis stopped, AI features still work.
-15. **Two accounts.** Two people use the same installation. Neither can open the other's resume, applications, questions,
-    PDFs or live updates, even with the exact address, and both can apply to the same job.
-16. **Not logged in.** Every address except registering and logging in is refused, including PDFs and the live connection.
+13. **Cache stopped.** With Redis stopped, AI features still work.
 
 ## 13. Open questions for the user
 
 | # | Question | Suggested answer |
 | --- | --- | --- |
-| 1 | For the later auto-submit feature: may it send a tailored resume you have not seen? | No: use the master resume, or wait for review |
-| 2 | How many applications per company? | Up to 3, best matches first, adjustable (the user left the number to us) |
-| 3 | Should there be a daily submission limit? | Yes, adjustable, starting low until results look right |
-| 4 | How long should screenshots and PDFs be kept? | Until you delete them |
-| 5 | Is a visual style planned? The `brand` skill file is only a placeholder | Neutral style until it is filled in |
-| 6 | Are the proposed numbers in the success criteria right? | Yes, then adjust after the first real applications |
-| 7 | Who may register: only you, people you invite, or anyone? | Only you and people you invite. Open registration also needs email checks and protection from misuse |
-| 8 | How does someone get back in after forgetting the password? | A recovery code shown once when registering, because the product sends no email |
-| 9 | When should accounts be built? | Directly after the MVP, and before any deployment to a server |
+| 1 | How many applications per company? | Up to 3, best matches first, adjustable (the user left the number to us) |
+| 2 | How long should screenshots and PDFs be kept? | Until you delete them |
+| 3 | Is a visual style planned? The `brand` skill file is only a placeholder | Neutral style until it is filled in |
+| 4 | Are the proposed numbers in the success criteria right? | Yes, then adjust after the first real applications |

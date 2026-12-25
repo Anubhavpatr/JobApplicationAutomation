@@ -4,5 +4,5 @@
  */
 export { readForm } from "./scan/read-form.ts";
 export { fillForm } from "./fill/fill-form.ts";
-export { findSubmitButton } from "./outcome/submit-button.ts";
+export { findSubmitButton, findSubmitProblems } from "./outcome/submit-button.ts";
 export { readOutcome } from "./outcome/read-outcome.ts";

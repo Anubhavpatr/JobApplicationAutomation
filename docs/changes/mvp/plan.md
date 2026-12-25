@@ -69,7 +69,7 @@ apps/
     src/
       main.tsx
       app/                        layout, navigation, live connection
-      features/                   overview, jobs, review, applications, questions, profile, sources, settings
+      features/                   jobs, review, applications, questions, profile, sources, settings
       components/                 controls used by two or more features
       lib/                        API client, formatting
   extension/
@@ -173,7 +173,7 @@ Each step ends with something working and tested. I stop for your review after s
 
 1. **Foundation.** Folder structure, containers, migrations, config, server, request guard, WebSocket, test
    setup. (NFR-5, NFR-8)
-2. **Settings and AI.** Providers, encrypted keys, model list, settings screen. (SET-1 to SET-4, except auto-submit)
+2. **Settings and AI.** Providers, encrypted keys, model list, settings screen. (SET-1 to SET-4)
 3. **Profile.** Upload, reading, correcting and saving the resume. (PRO-1 to PRO-4)
 4. **Jobs.** Three job boards with an Australian starting list, sync, suggested titles, location choices,
    ranking, Sources and Jobs screens. (JOB-1 to JOB-10)
@@ -184,7 +184,7 @@ Each step ends with something working and tested. I stop for your review after s
    COV, ANS)
 7. **Review and submission.** Review screen, approval, submission, crash recovery. (REV-1 to REV-4, REV-6,
    SUB-1 to SUB-5)
-8. **Extension.** Status, filling, confirmation. (EXT-1 without answering questions, EXT-3 to EXT-5)
+8. **Extension.** Status, filling, confirmation. (EXT-1, EXT-3 to EXT-5)
 9. **Volume.** A run of 1,000 applications against the test form, fixing what it shows. (NFR-1 to NFR-4)
 10. **Finish.** Accessibility check, setup guide, `STATUS.md`. (NFR-7)
 
@@ -193,7 +193,7 @@ Each step ends with something working and tested. I stop for your review after s
 - **Rules:** unit tests for answer scope and order, truth checks, state changes and submission rules.
 - **Shared tests:** every job board passes one suite and every AI provider another, using recorded responses.
 - **Integration:** real Postgres and Qdrant with separate test data, and a fake AI provider.
-- **End to end:** every acceptance scenario in the spec except 7 (auto-submit), against local test forms.
+- **End to end:** every acceptance scenario in the spec, against local test forms.
 - **Real sites:** listing jobs and reading form fields only. Nothing is filled in, uploaded or submitted.
 - **Real AI:** one small manual check per provider you have a key for, since it costs money.
 

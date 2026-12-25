@@ -1,4 +1,4 @@
-import { ApplicationDetailSchema, ApplicationListSchema, ProfileViewSchema, QueueResultSchema, WorkSchema, type ApplicationState, type QueueInput } from "@jobpilot/contracts";
+import { ApplicationDetailSchema, ApplicationListSchema, ProfileViewSchema, QueueResultSchema, WorkSchema, type AnswerEdit, type ApplicationState, type LetterEdit, type QueueInput } from "@jobpilot/contracts";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api.ts";
 
@@ -34,6 +34,19 @@ export function useApplicationAction(id: number) {
     onSuccess: () => queries.invalidateQueries({ queryKey: KEY }),
   });
 }
+
+/** A decision about one application. The backend refuses it if the application is no longer what the user saw. */
+function useDecision<Input>(id: number, path: string, method: "POST" | "PUT", toBody: (input: Input) => unknown) {
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: (input: Input) => api(`/applications/${id}/${path}`, ApplicationDetailSchema, { method, body: toBody(input) }),
+    onSettled: () => queries.invalidateQueries({ queryKey: KEY }),
+  });
+}
+export const useApprove = (id: number) => useDecision(id, "approve", "POST", (updatedAt: string) => ({ updatedAt }));
+export const useEditAnswer = (id: number) => useDecision(id, "answer", "PUT", (edit: AnswerEdit) => edit);
+export const useEditLetter = (id: number) => useDecision(id, "letter", "PUT", (edit: LetterEdit) => edit);
+export const useSetOutcome = (id: number) => useDecision(id, "outcome", "PUT", (submitted: boolean) => ({ submitted }));
 
 export function useAddSkill() {
   const queries = useQueryClient();

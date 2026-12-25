@@ -10,9 +10,10 @@
 | 4. Jobs | Done |
 | 4b. AI cache, Docker and CI | Done. `main` accepts only changes that pass Secrets, Tests and Docker image |
 | 5. Form engine | Done |
-| 6. Preparing | Done, waiting for the user's review |
-| 7. Review and submission | Next. Applications stop at "Ready for review" until then |
-| 8 to 10 | Not started |
+| 6. Preparing | Done |
+| 7. Review and submission | Done, waiting for the user's review |
+| 8. Extension | Next |
+| 9 and 10 | Not started |
 
 ## Try it
 
@@ -23,16 +24,31 @@
 3. In Settings, choose an AI provider, save a key, test the connection and pick a model.
 4. In Profile, upload a resume, correct it and save.
 5. In Jobs, choose titles and places. The first start reads every company in Sources, which takes a few minutes.
-6. In Jobs, queue a few of the best. Answer what is asked in Questions, then look at the result in Applications. Nothing is sent.
+6. In Jobs, queue a few of the best. Answer what is asked in Questions, then open Review.
+   **"Approve and send" sends a real application to the company.** Nothing is sent without it.
 
 Checks: `npm test` (needs the database containers running, and Chrome) and `npm run typecheck`. `npx vitest run --project unit`
 runs only the quick ones; the others are `integration` and `browser`.
+
+## Ideas for later
+
+Not planned in detail and not in the specification yet. Each gets its own branch, `intent.md` and `plan.md` when it starts.
+
+- **More Australian job sources:** the next change after the MVP, because the three current platforms have few jobs there.
+- **Accounts:** register by invitation, log in, reset a password with a recovery code, and keep each person's data and history apart.
+- **Auto-submit:** a switch, off by default, that sends an application without review only if every answer is certain.
+- **Bulk approval:** approve several selected applications at once, with AI drafts pointed out first.
+- **Answers in the extension:** answer open questions there instead of in the dashboard.
+- **Adding jobs from the extension:** add a job, or its company's board, from the page being viewed.
+- **Deployment:** run the Docker image on a server. It needs accounts and HTTPS first.
+- **Overview screen:** one page with counts, what needs the user now, and recent activity.
+- **Daily limit:** an adjustable maximum of applications sent per day.
 
 ## Not verified yet
 
 - The form engine has read 35 real forms, but has only filled in the local copies. How real sites react to an attached file is
   based on their markup.
-- Preparing has only been run against the local test forms with an imitated AI. The quality of real resumes, letters and answers
+- Preparing and submitting have only been run against the local test forms with an imitated AI. The quality of real resumes, letters and answers
   is unknown until a real provider is used.
 - The truth check is strict and works on words: numbers, names, skills and words for more responsibility. It cannot notice every
   exaggeration written in ordinary words, so read each document during review.
