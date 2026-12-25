@@ -1,0 +1,8 @@
+{
+  "name": "@jobpilot/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./form-engine": "./src/form-engine.ts" },
+  "scripts": { "build": "esbuild src/form-engine.ts --bundle --format=iife --global-name=JobPilotForm --target=chrome120 --outfile=dist/form-engine.js" }
+}
