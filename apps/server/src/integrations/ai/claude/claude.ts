@@ -45,9 +45,11 @@ export function claude({ apiKey, baseUrl }: AiConnection): AiProvider {
 }
 
 function explain(error: unknown): unknown {
-  if (error instanceof Anthropic.AuthenticationError) return new AiError("Claude did not accept the API key.");
-  if (error instanceof Anthropic.RateLimitError) return new AiError("Claude's rate limit was reached. Wait a little and try again.");
-  if (error instanceof Anthropic.APIConnectionError) return new AiError("Could not reach Claude. Check your internet connection.");
+  if (error instanceof Anthropic.AuthenticationError) return new AiError("Claude did not accept the API key.", true);
+  if (error instanceof Anthropic.RateLimitError) return new AiError("Claude's rate limit was reached. Wait a little and try again.", true);
+  if (error instanceof Anthropic.APIConnectionError) return new AiError("Could not reach Claude. Check your internet connection.", true);
+  if (error instanceof Anthropic.APIError && /credit balance|billing/i.test(error.message)) return new AiError(`Claude cannot be used: ${error.message}`, true);
+  if (error instanceof Anthropic.APIError && (error.status ?? 0) >= 500) return new AiError("Claude is having problems. Try again in a few minutes.", true);
   if (error instanceof Anthropic.APIError) return new AiError(`Claude returned an error: ${error.message}`);
   return error;
 }

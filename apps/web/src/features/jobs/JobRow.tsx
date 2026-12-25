@@ -3,16 +3,18 @@ import { ChevronDown, ExternalLink } from "lucide-react";
 import { useId, useState } from "react";
 import { Loading } from "../../components/Loading.tsx";
 import { timeAgo } from "../../lib/dates.ts";
+import { StateLabel } from "../applications/StateLabel.tsx";
 import { useJob } from "./jobs.queries.ts";
 
 const SKILLS_SHOWN = 8;
 
-export function JobRow({ job }: { job: Job }) {
+export function JobRow({ job, selected, onSelect }: { job: Job; selected: boolean; onSelect?(on: boolean): void }) {
   const [open, setOpen] = useState(false);
   const detailId = useId();
   return (
     <li className="grid gap-2 border-t border-line px-5 py-4 first:border-t-0">
       <div className="flex items-start gap-4">
+        {onSelect && !job.applicationId && <input type="checkbox" checked={selected} onChange={(e) => onSelect(e.target.checked)} aria-label={`Select ${job.title} at ${job.company}`} className="mt-1 size-4.5 shrink-0 accent-accent" />}
         <div className="grid min-w-0 flex-1 gap-0.5">
           <h3 className="font-semibold break-words">{job.title}</h3>
           <p className="break-words text-muted">
@@ -32,6 +34,7 @@ export function JobRow({ job }: { job: Job }) {
         <a href={job.url} target="_blank" rel="noreferrer" className="flex min-h-8 items-center gap-1.5 text-accent hover:underline">
           <ExternalLink aria-hidden className="size-4" />Open the original<span className="sr-only"> advert for {job.title} in a new tab</span>
         </a>
+        {job.applicationId && job.applicationState && <a href={`#/applications/${job.applicationId}`} className="flex min-h-8 items-center hover:underline"><span className="sr-only">Application for {job.title}: </span><StateLabel state={job.applicationState} /></a>}
       </div>
       <div id={detailId} hidden={!open}>{open && <Description id={job.id} />}</div>
     </li>

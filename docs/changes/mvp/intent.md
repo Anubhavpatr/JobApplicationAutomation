@@ -55,9 +55,10 @@ MVP's three platforms have few Australian jobs.
 **Planned as later changes:** more job sources used in Australia (next), auto-submit, bulk approval, and answering questions or adding jobs from the
 extension.
 
-**Not planned:** LinkedIn and Indeed automation, Workday, email inbox tracking, multiple users.
+**Not planned:** LinkedIn and Indeed automation, Workday, email inbox tracking.
 
-**Later:** deployment to a server, which first needs sign-in and HTTPS.
+**Later:** accounts with registering and logging in (ACC in the specification), then deployment to a server, which needs accounts
+and HTTPS first.
 
 ## Done when
 

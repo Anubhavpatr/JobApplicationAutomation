@@ -42,3 +42,6 @@ export function matchSkills(resumeSkills: string[], resumeText: string, jobText:
   }
   return { matched, missing };
 }
+
+/** The common skills a text names, each by its main name. */
+export const skillsIn = (text: string) => COMMON_SKILLS.filter((names) => names.some((name) => mentions(text, name))).map(([name]) => name);

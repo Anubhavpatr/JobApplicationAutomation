@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ApplicationStateSchema } from "../applications/applications.ts";
 import { PlaceSchema } from "../places/places.ts";
 import { JobBoardIdSchema } from "../sources/sources.ts";
 
@@ -6,6 +7,7 @@ export const JobSchema = z.object({
   id: z.number(), board: JobBoardIdSchema, company: z.string(), title: z.string(), location: z.string(), remote: z.boolean(),
   url: z.string(), publishedAt: z.string().nullable(), score: z.number().nullable(),
   matchedSkills: z.array(z.string()), missingSkills: z.array(z.string()),
+  applicationId: z.number().nullable(), applicationState: ApplicationStateSchema.nullable(),
 });
 export type Job = z.infer<typeof JobSchema>;
 export const JobDetailSchema = JobSchema.extend({ description: z.string(), closed: z.boolean() });

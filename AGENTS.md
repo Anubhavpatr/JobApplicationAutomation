@@ -5,7 +5,7 @@ copying them here.
 
 ## The project
 
-A single-user, locally run system that finds jobs, tailors a truthful resume to each one, fills in the
+A locally run system, for one user until accounts are added after the MVP, that finds jobs, tailors a truthful resume to each one, fills in the
 application form, and submits after the user approves.
 
 ## Where to look

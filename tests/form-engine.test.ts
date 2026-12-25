@@ -20,7 +20,8 @@ const submit = async (form: FormPage) => {
     document.querySelector("form")?.setAttribute("novalidate", ""); // Chrome would not send an empty form
     jobPilotForm.findSubmitButton()!.click();
   });
-  await form.page.waitForTimeout(300);
+  // A slow computer needs longer. A page that stays silent keeps showing the form.
+  for (let waited = 0; waited < 2000 && (await form.outcome()).state === "form"; waited += 200) await form.page.waitForTimeout(200);
   return form.outcome();
 };
 
@@ -89,6 +90,7 @@ describe.concurrent.each(Object.entries(CASES))("%s", (platform, { fields, fill,
   }));
 
   it("fills everything, reads it back, and the site receives exactly that", () => onForm(`${platform}/sent`, async (form) => {
+    await form.read(); // as the workers do, since reading opens every list
     const { results } = await form.fill(fill);
     expect(results.filter((result) => !result.ok)).toEqual([]);
     const received = () => forms.submissions.filter((submission) => submission.platform === platform && submission.job === "sent");

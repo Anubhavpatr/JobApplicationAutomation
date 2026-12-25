@@ -1,5 +1,5 @@
 import multipart from "@fastify/multipart";
-import { ProfileInputSchema } from "@jobpilot/contracts";
+import { ProfileInputSchema, SkillInputSchema } from "@jobpilot/contracts";
 import type { FastifyInstance } from "fastify";
 import { UserFacingError } from "../../errors/user-facing-error.ts";
 import * as service from "./profile.service.ts";
@@ -11,6 +11,10 @@ export async function profileRoutes(app: FastifyInstance) {
   app.get("/profile", () => service.getProfile());
   app.put("/profile", async (request) => {
     await service.saveProfile(ProfileInputSchema.parse(request.body));
+    return service.getProfile();
+  });
+  app.post("/profile/skills", async (request) => {
+    await service.addSkill(SkillInputSchema.parse(request.body).skill);
     return service.getProfile();
   });
   app.post("/profile/resume", async (request) => {

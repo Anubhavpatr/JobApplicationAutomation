@@ -8,11 +8,12 @@ type Reply = { status?: number; headers?: Record<string, string>; text?: string;
 export async function startFakeAi() {
   const received: Received[] = [];
   const replies: Reply[] = [];
+  let answer: ((request: string) => Reply) | undefined;
   const server = createServer(async (request, response) => {
     let raw = "";
     for await (const chunk of request) raw += chunk;
     received.push({ path: request.url ?? "", headers: request.headers, body: raw ? JSON.parse(raw) : undefined });
-    const reply = replies.shift() ?? { text: "{}" };
+    const reply = replies.shift() ?? answer?.(raw) ?? { text: "{}" };
     if (reply.status && reply.status >= 400) {
       response.writeHead(reply.status, { "content-type": "application/json", ...reply.headers });
       response.end(JSON.stringify({ type: "error", error: { type: "error", message: reply.text ?? "refused" } }));
@@ -25,7 +26,9 @@ export async function startFakeAi() {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     received,
     replyWith: (...next: Reply[]) => void replies.splice(0, replies.length, ...next),
-    reset: () => { received.length = 0; replies.length = 0; },
+    /** For requests whose order is not known. Used when no reply is waiting. */
+    answerWith: (next: typeof answer) => { answer = next; },
+    reset: () => { answer = undefined; received.length = 0; replies.length = 0; },
     stop: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }),
   };
 }

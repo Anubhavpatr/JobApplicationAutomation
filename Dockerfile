@@ -14,7 +14,9 @@ COPY apps/web apps/web
 RUN npm run build
 
 FROM base
-ENV NODE_ENV=production HOST=0.0.0.0 PORT=4100 DATA_DIR=/data
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=4100 DATA_DIR=/data CHROME_PATH=/usr/bin/chromium
+# The browser opens forms and prints PDFs. Carlito has the same letter sizes as Calibri.
+RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-crosextra-carlito fonts-noto-core && rm -rf /var/lib/apt/lists/*
 RUN npm ci --no-audit --no-fund --omit=dev -w @jobpilot/server -w @jobpilot/contracts -w @jobpilot/form-engine && npm cache clean --force
 COPY packages packages
 COPY apps/server/src apps/server/src

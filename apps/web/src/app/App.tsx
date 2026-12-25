@@ -1,30 +1,37 @@
-import { BriefcaseBusiness, Building2, ListChecks, Settings, UserRound, WifiOff, type LucideIcon } from "lucide-react";
+import { BriefcaseBusiness, Building2, CircleHelp, FileCheck2, ListChecks, Settings, UserRound, WifiOff, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ComponentType } from "react";
+import { ApplicationsPage } from "../features/applications/ApplicationsPage.tsx";
 import { JobsPage } from "../features/jobs/JobsPage.tsx";
 import { ProfilePage } from "../features/profile/ProfilePage.tsx";
+import { useQuestions } from "../features/questions/questions.queries.ts";
+import { QuestionsPage } from "../features/questions/QuestionsPage.tsx";
 import { SettingsPage } from "../features/settings/SettingsPage.tsx";
 import { SourcesPage } from "../features/sources/SourcesPage.tsx";
 import { useUnsavedWarning } from "../lib/use-form.ts";
 import { useLiveUpdates } from "./use-live-updates.ts";
 
-const PAGES: Record<string, { title: string; Icon: LucideIcon; Page: ComponentType }> = {
+const PAGES: Record<string, { title: string; Icon: LucideIcon; Page: ComponentType<{ id?: string }> }> = {
   jobs: { title: "Jobs", Icon: ListChecks, Page: JobsPage },
+  applications: { title: "Applications", Icon: FileCheck2, Page: ApplicationsPage },
+  questions: { title: "Questions", Icon: CircleHelp, Page: QuestionsPage },
   profile: { title: "Profile", Icon: UserRound, Page: ProfilePage },
   sources: { title: "Sources", Icon: Building2, Page: SourcesPage },
   settings: { title: "Settings", Icon: Settings, Page: SettingsPage },
 };
 
+/** Addresses look like #/applications or #/applications/12. */
 function currentPage() {
-  const name = location.hash.replace(/^#\//, "");
-  return Object.hasOwn(PAGES, name) ? name : "jobs";
+  const [name, id] = location.hash.replace(/^#\//, "").split("/");
+  return Object.hasOwn(PAGES, name) ? { name, id } : { name: "jobs" };
 }
 
 export function App() {
-  const [page, setPage] = useState(currentPage);
+  const [{ name: page, id }, setPage] = useState<{ name: string; id?: string }>(currentPage);
+  const openQuestions = useQuestions().data?.open.length ?? 0;
   const { connected } = useLiveUpdates();
   useUnsavedWarning();
   useEffect(() => {
-    const update = () => setPage(currentPage());
+    const update = () => { setPage(currentPage()); scrollTo(0, 0); };
     addEventListener("hashchange", update);
     return () => removeEventListener("hashchange", update);
   }, []);
@@ -40,6 +47,7 @@ export function App() {
             <a key={name} href={`#/${name}`} aria-current={name === page ? "page" : undefined}
               className="flex items-center gap-2 rounded-md px-3 py-1.5 text-muted hover:text-ink aria-[current]:bg-page aria-[current]:font-semibold aria-[current]:text-ink">
               <Icon aria-hidden className="size-4" />{title}
+              {name === "questions" && openQuestions > 0 && <span className="rounded-full bg-warn px-2 text-sm font-semibold text-on-warn tabular-nums">{openQuestions}<span className="sr-only"> to answer</span></span>}
             </a>
           ))}
         </nav>
@@ -49,7 +57,7 @@ export function App() {
           <WifiOff aria-hidden className="size-4 shrink-0" />Not connected to the backend. Trying again…
         </p>
       )}
-      <main className="mx-auto max-w-4xl px-4 pt-7 pb-16 sm:px-6"><Page /></main>
+      <main className="mx-auto max-w-4xl px-4 pt-7 pb-16 sm:px-6"><Page id={id} /></main>
     </>
   );
 }

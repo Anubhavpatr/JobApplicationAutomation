@@ -1,7 +1,7 @@
 import { emptyProfile, type Resume } from "@jobpilot/contracts";
 import { describe, expect, it } from "vitest";
 import { describeJob, scoreJob } from "./job-score.ts";
-import { matchSkills, mentions } from "./skills.ts";
+import { matchSkills, mentions } from "../../text/skills.ts";
 import { titleWords } from "./title-words.ts";
 
 describe("titleWords", () => {

@@ -67,7 +67,8 @@ function matchingJobs(preferences: SearchPreferences, add: Add): string {
 }
 
 const JOB_COLUMNS = `id::int, board, company, title, location, remote, url, published_at as "publishedAt", score,
-  matched_skills as "matchedSkills", missing_skills as "missingSkills"`;
+  matched_skills as "matchedSkills", missing_skills as "missingSkills",
+  (select a.id::int from applications a where a.job_id = found.id) as "applicationId", (select a.state from applications a where a.job_id = found.id) as "applicationState"`;
 /** Dates arrive as Date objects, but the contract sends text. */
 const toText = <Row extends { publishedAt: unknown }>(row: Row) => ({ ...row, publishedAt: (row.publishedAt as Date | null)?.toISOString() ?? null });
 
@@ -85,8 +86,28 @@ export async function listJobs(preferences: SearchPreferences, { page, search }:
 
 export async function readJob(id: number): Promise<JobDetail | undefined> {
   const rows = await query<JobDetail>(`select ${JOB_COLUMNS}, description, closed_at is not null as closed
-    from (select jobs.*, board, company from jobs join sources on sources.id = jobs.source_id where jobs.id = $1) job`, [id]);
+    from (select jobs.*, board, company from jobs join sources on sources.id = jobs.source_id where jobs.id = $1) found`, [id]);
   return rows.map(toText)[0];
+}
+
+export interface Candidate { id: number; company: string }
+
+/** Matching jobs without an application, best first. */
+export async function findCandidates(preferences: SearchPreferences, resume: string, minScore: number): Promise<Candidate[]> {
+  const { values, add } = parameters();
+  return query(`select id::int, company from (${matchingJobs(preferences, add)}) found where scored_for = ${add(resume)} and score >= ${add(minScore)}
+    and not exists (select 1 from applications a where a.job_id = found.id) order by place_rank, score desc, published_at desc nulls last, id`, values);
+}
+
+/** Those of the given jobs that are open and have no application, in the given order. */
+export const readCandidates = (ids: number[]) => query<Candidate>(`select jobs.id::int, company from jobs join sources on sources.id = jobs.source_id
+  where jobs.id = any($1) and closed_at is null and not exists (select 1 from applications a where a.job_id = jobs.id) order by array_position($1::bigint[], jobs.id)`, [ids]);
+
+export interface ApplicationJob { id: number; company: string; title: string; location: string; placeKeys: string[]; description: string; formUrl: string; closed: boolean }
+
+export async function readApplicationJob(id: number): Promise<ApplicationJob | undefined> {
+  return (await query<ApplicationJob>(`select jobs.id::int, company, title, location, place_keys as "placeKeys", description, form_url as "formUrl", closed_at is not null as closed
+    from jobs join sources on sources.id = jobs.source_id where jobs.id = $1`, [id]))[0];
 }
 
 export interface UnscoredJob { id: number; title: string; description: string; hasVector: boolean }

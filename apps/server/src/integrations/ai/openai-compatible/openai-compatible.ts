@@ -20,7 +20,7 @@ export function openAiCompatible({ apiKey, baseUrl }: AiConnection): AiProvider 
         method: body ? "POST" : "GET", headers, body: body && JSON.stringify(body), signal: AbortSignal.timeout(timeout),
       });
     } catch {
-      throw new AiError(`Could not reach the AI provider at ${base}.`);
+      throw new AiError(`Could not reach the AI provider at ${base}.`, true);
     }
   }
 
@@ -70,9 +70,9 @@ export function openAiCompatible({ apiKey, baseUrl }: AiConnection): AiProvider 
 }
 
 async function describe(response: Response): Promise<AiError> {
-  if (response.status === 401 || response.status === 403) return new AiError("The AI provider did not accept the API key.");
-  if (response.status === 429) return new AiError("The AI provider's rate limit was reached. Wait a little and try again.");
-  return new AiError(`The AI provider returned an error (${response.status}): ${(await response.text()).slice(0, 300)}`);
+  if (response.status === 401 || response.status === 403) return new AiError("The AI provider did not accept the API key.", true);
+  if (response.status === 429) return new AiError("The AI provider's rate limit was reached. Wait a little and try again.", true);
+  return new AiError(`The AI provider returned an error (${response.status}): ${(await response.text()).slice(0, 300)}`, response.status >= 500 || response.status === 402);
 }
 
 function waitTime(response: Response, attempt: number) {

@@ -50,7 +50,7 @@ apps/
         jobs/                     filtering, ranking, search
         questions/                open questions, saved answers, scopes
         answering/                choosing each answer, in the spec's order
-        documents/                writing the resume and cover letter, truth checks, PDFs
+        documents/                writing the resume and cover letter, PDFs
         applications/             states, queueing, review, history
         submission/               submission rules, outcome handling
         settings/                 preferences, limits, provider keys
@@ -61,6 +61,8 @@ apps/
           claude/  openai-compatible/
         browser/                  Chrome launch, form pages, PDF printing
         embeddings/               local embedding model
+      text/                       resume as text, skill names
+      truth/                      checking written text against the resume
       workers/                    pool, claiming, crash recovery, step order
     tests/                        integration tests across features
   web/
@@ -141,8 +143,8 @@ Redis has a memory limit and drops the least recently used answers first. Any ca
 **Docker.** `npm start` runs the databases in Docker and the application directly, as before. `npm run docker` runs
 everything in Docker. Both use the same `data/` folder and port, so only one can run at a time.
 
-**CI.** One GitHub Actions workflow with two parallel jobs: tests, and the image. The rule on `main` that requires them is a
-GitHub setting, so it is switched on after the first push.
+**CI.** One GitHub Actions workflow with three parallel jobs: secrets (gitleaks), tests, and the image. A GitHub
+rule on `main` requires all three.
 
 **Extension.** Uses the same form engine as the workers. The dashboard link opens the real form in your Chrome,
 the extension fills it, and you press Submit. It uses the "Needs you" path and marks the result.

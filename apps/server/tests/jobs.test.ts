@@ -45,7 +45,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   ai.reset(); boards = {}; requested.length = 0; embed.mockClear();
-  await query("truncate settings, provider_keys, profile, sources, jobs restart identity");
+  await query("truncate settings, provider_keys, profile, sources, jobs, applications, questions restart identity cascade");
   await query("update search_preferences set value = '{}', suggested_titles = '{}', suggested_for = null");
   if ((await qdrant.collectionExists("test_jobs")).exists) await qdrant.deleteCollection("test_jobs");
 });

@@ -1,5 +1,5 @@
 import type { Resume } from "@jobpilot/contracts";
-import { matchSkills } from "./skills.ts";
+import { matchSkills } from "../../text/skills.ts";
 
 /** The range that similar and unrelated texts fall into with this embedding model. */
 const UNRELATED = 0.1;

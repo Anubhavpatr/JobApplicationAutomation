@@ -3,6 +3,7 @@ import { waitFor } from "../page/wait.ts";
 import { QUESTION } from "../scan/labels.ts";
 
 const OPEN_TIMEOUT_MS = 900;
+const SEARCH_ONLY_TIMEOUT_MS = 120;
 const CLOSE_TIMEOUT_MS = 900;
 const ATTEMPTS = 2;
 
@@ -25,14 +26,19 @@ function click(element: Element) {
   for (const type of ["mousedown", "mouseup", "click"]) mouse(element, type);
 }
 
+/** Lists that showed nothing when opened, such as place searches. Waiting for them again would only cost time. */
+const searchOnly = new WeakSet<HTMLElement>();
+
 export async function openList(input: HTMLElement): Promise<HTMLElement[]> {
   input.focus();
-  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+  const known = searchOnly.has(input);
+  for (let attempt = 0; attempt < (known ? 1 : ATTEMPTS); attempt++) {
     // Clicking a list that is open but empty, such as a place search, would close it.
     if (!shownOptions(input).length && !isExpanded(input)) click(input.closest(".select__control") ?? input);
-    const options = await waitFor(() => { const shown = shownOptions(input); return shown.length > 0 && shown; }, OPEN_TIMEOUT_MS);
+    const options = await waitFor(() => { const shown = shownOptions(input); return shown.length > 0 && shown; }, known ? SEARCH_ONLY_TIMEOUT_MS : OPEN_TIMEOUT_MS);
     if (options) return options;
   }
+  searchOnly.add(input);
   return [];
 }
 

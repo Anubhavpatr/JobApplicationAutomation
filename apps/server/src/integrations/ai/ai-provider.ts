@@ -19,5 +19,6 @@ export interface AiProvider {
 export interface AiConnection { apiKey?: string; baseUrl?: string }
 
 export class AiError extends UserFacingError {
-  constructor(message: string) { super(message, 502); }
+  /** `affectsAll` marks problems with the provider itself, such as a rate limit. Every other request would fail too. */
+  constructor(message: string, readonly affectsAll = false) { super(message, 502); }
 }

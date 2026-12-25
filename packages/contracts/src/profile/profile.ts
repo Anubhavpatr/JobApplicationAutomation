@@ -53,6 +53,7 @@ export const ProfileInputSchema = z.object({
 
 export const ProfileViewSchema = z.object({ profile: ProfileSchema, saved: z.boolean() });
 export type ProfileView = z.infer<typeof ProfileViewSchema>;
+export const SkillInputSchema = z.object({ skill: z.string().trim().min(1).max(100) });
 export const ReadResumeReplySchema = z.object({ profile: ProfileSchema });
 
 export const emptyProfile = (): Profile => ({

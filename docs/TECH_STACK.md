@@ -102,6 +102,7 @@ Public job-board APIs from Greenhouse, Lever and Ashby (chosen). They need no ke
 | --- | --- | --- | --- |
 | Containers | Docker Compose, one image for backend and dashboard on `node:24-bookworm-slim` | Docker chosen, the rest proposed | Debian rather than Alpine, because the embedding library needs glibc |
 | CI | GitHub Actions | Chosen | Runs where the repository is hosted |
+| Secret scanning | gitleaks 8.30.1, pinned image | Chosen | Checks the whole Git history without an account or licence key |
 
 ## Considered and not chosen
 

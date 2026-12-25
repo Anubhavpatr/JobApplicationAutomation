@@ -6,6 +6,7 @@ import { ZodError, z } from "zod";
 import { environment } from "../config/environment.ts";
 import { UserFacingError } from "../errors/user-facing-error.ts";
 import { aiRoutes } from "../features/ai/ai.routes.ts";
+import { applicationsRoutes } from "../features/applications/applications.routes.ts";
 import { jobsRoutes } from "../features/jobs/jobs.routes.ts";
 import { placesRoutes } from "../features/places/places.routes.ts";
 import { profileRoutes } from "../features/profile/profile.routes.ts";
@@ -48,6 +49,7 @@ export async function createServer(): Promise<FastifyInstance> {
     await api.register(searchRoutes);
     await api.register(sourcesRoutes);
     await api.register(jobsRoutes);
+    await api.register(applicationsRoutes);
   }, { prefix: "/api" });
 
   if (existsSync(environment.dashboardFolder)) await app.register(fastifyStatic, { root: environment.dashboardFolder });
