@@ -14,7 +14,7 @@ const env = {
 export default defineConfig({
   test: {
     projects: [
-      { test: { name: "unit", include: ["packages/*/src/**/*.test.ts", "apps/*/src/**/*.test.ts"], env, testTimeout: 15_000 } },
+      { test: { name: "unit", include: ["packages/*/src/**/*.test.ts", "apps/*/src/**/*.test.ts", "apps/extension/build/*.test.ts"], env, testTimeout: 15_000 } },
       {
         // These share one database, so they run one file at a time.
         test: {

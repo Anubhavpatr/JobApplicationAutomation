@@ -8,11 +8,18 @@ const Listing = z.object({ jobs: z.array(z.object({
   location: z.object({ name: z.string().nullish() }).nullish(), first_published: z.string().nullish(), updated_at: z.string().nullish(),
 })) });
 
+const HOST = /^(boards|job-boards)(\.eu)?\.greenhouse\.io$/;
+
 export const greenhouse: JobBoard = {
   recognise(url) {
-    if (!/^(boards|job-boards)\.greenhouse\.io$/.test(url.hostname)) return null;
+    if (!HOST.test(url.hostname)) return null;
     const [first] = url.pathname.split("/").filter(Boolean);
     return first === "embed" ? url.searchParams.get("for") : first ?? null;
+  },
+  recogniseJob(url) {
+    const companyId = greenhouse.recognise(url);
+    const jobId = url.pathname.startsWith("/embed/") ? url.searchParams.get("token") : /^\/[^/]+\/jobs\/(\d+)/.exec(url.pathname)?.[1];
+    return companyId && jobId ? { companyId, jobId } : null;
   },
   async list(companyId) {
     const id = encodeURIComponent(companyId);

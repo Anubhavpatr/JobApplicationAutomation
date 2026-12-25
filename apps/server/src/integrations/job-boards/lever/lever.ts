@@ -12,6 +12,11 @@ const Listing = z.array(z.object({
 
 export const lever: JobBoard = {
   recognise: (url) => (url.hostname === "jobs.lever.co" ? url.pathname.split("/").filter(Boolean)[0] ?? null : null),
+  recogniseJob(url) {
+    const companyId = lever.recognise(url);
+    const jobId = url.pathname.split("/").filter(Boolean)[1];
+    return companyId && jobId ? { companyId, jobId } : null;
+  },
   async list(companyId) {
     const jobs = await fetchListing(`https://api.lever.co/v0/postings/${encodeURIComponent(companyId)}?mode=json`, Listing);
     return {

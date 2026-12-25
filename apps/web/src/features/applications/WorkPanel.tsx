@@ -1,7 +1,6 @@
 import type { Work } from "@jobpilot/contracts";
+import { Button, Notice } from "@jobpilot/ui";
 import { Pause, Play } from "lucide-react";
-import { Button } from "../../components/Button.tsx";
-import { Notice } from "../../components/Notice.tsx";
 import { useSetPaused } from "./applications.queries.ts";
 
 export function WorkPanel({ work }: { work: Work }) {

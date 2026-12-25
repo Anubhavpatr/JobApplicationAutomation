@@ -1,6 +1,7 @@
 export * from "./ai/ai.ts";
 export * from "./applications/applications.ts";
 export * from "./events/events.ts";
+export * from "./extension/extension.ts";
 export * from "./forms/forms.ts";
 export * from "./jobs/jobs.ts";
 export * from "./places/places.ts";

@@ -1,9 +1,9 @@
 import type { Question } from "@jobpilot/contracts";
+import { Notice } from "@jobpilot/ui";
 import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { IconButton } from "../../components/IconButton.tsx";
 import { Loading } from "../../components/Loading.tsx";
-import { Notice } from "../../components/Notice.tsx";
 import { AnswerForm } from "./AnswerForm.tsx";
 import { useDeleteAnswer, useQuestions } from "./questions.queries.ts";
 

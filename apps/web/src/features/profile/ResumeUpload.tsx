@@ -1,8 +1,7 @@
 import type { Profile } from "@jobpilot/contracts";
+import { Button, Notice } from "@jobpilot/ui";
 import { useId, useState } from "react";
 import { FileUp } from "lucide-react";
-import { Button } from "../../components/Button.tsx";
-import { Notice } from "../../components/Notice.tsx";
 import { Panel } from "../../components/Panel.tsx";
 import { useReadResume } from "./profile.queries.ts";
 

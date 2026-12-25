@@ -1,8 +1,7 @@
 import { QueueBestSchema, type QueueResult } from "@jobpilot/contracts";
+import { Button, Notice } from "@jobpilot/ui";
 import { ListPlus } from "lucide-react";
 import { useState } from "react";
-import { Button } from "../../components/Button.tsx";
-import { Notice } from "../../components/Notice.tsx";
 import { Panel } from "../../components/Panel.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { useQueueJobs } from "../applications/applications.queries.ts";

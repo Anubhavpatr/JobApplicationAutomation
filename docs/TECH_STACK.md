@@ -82,7 +82,7 @@ as JSON and validated before use.
 | Styling | Tailwind CSS 4, through its Vite plugin | Chosen | Styles sit beside the markup, with shared colours defined once |
 | Icons | `lucide-react` | Chosen | One consistent icon set. Icons always come with a text label |
 | Validation and forms | Zod 4 | Chosen | The same schemas check forms and backend requests, so the rules cannot differ. No separate form library is needed |
-| Extension | Chrome Manifest V3, bundled with esbuild | TypeScript chosen, the rest proposed | Manifest V3 is Chrome's current extension format |
+| Extension | Chrome Manifest V3, bundled with Vite | TypeScript chosen, the rest proposed | Manifest V3 is Chrome's current extension format. It uses the same React, TanStack Query, Tailwind, icons and Zod as the dashboard, and Tailwind already runs through Vite |
 
 ## Job sources
 

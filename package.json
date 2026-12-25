@@ -11,7 +11,7 @@
   },
   "scripts": {
     "db": "docker compose up -d --wait",
-    "build": "npm run build -w @jobpilot/web",
+    "build": "npm run build -w @jobpilot/web && npm run build -w @jobpilot/extension",
     "start": "npm run db && npm run build && npm start -w @jobpilot/server",
     "docker": "docker compose --profile app up -d --build --wait",
     "typecheck": "tsc --noEmit -p tsconfig.json",

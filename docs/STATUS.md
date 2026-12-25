@@ -11,8 +11,8 @@
 | 4b. AI cache, Docker and CI | Done. `main` accepts only changes that pass Secrets, Tests and Docker image |
 | 5. Form engine | Done |
 | 6. Preparing | Done |
-| 7. Review and submission | Done, waiting for the user's review |
-| 8. Extension | Next |
+| 7. Review and submission | Done |
+| 8. Extension | Done, waiting for the user's review |
 | 9 and 10 | Not started |
 
 ## Try it
@@ -26,6 +26,9 @@
 5. In Jobs, choose titles and places. The first start reads every company in Sources, which takes a few minutes.
 6. In Jobs, queue a few of the best. Answer what is asked in Questions, then open Review.
    **"Approve and send" sends a real application to the company.** Nothing is sent without it.
+7. For the extension, run `npm run build` (part of `npm start`, but not of `npm run docker`). Open `chrome://extensions`, turn on
+   Developer mode, choose "Load unpacked" and select `apps/extension/dist`. When an application says "Needs you", choose
+   "Open the form" and then "Fill in the form" in JobPilot's panel. You press Submit. After an update, press the reload arrow there.
 
 Checks: `npm test` (needs the database containers running, and Chrome) and `npm run typecheck`. `npx vitest run --project unit`
 runs only the quick ones; the others are `integration` and `browser`.
@@ -48,6 +51,8 @@ Not planned in detail and not in the specification yet. Each gets its own branch
 
 - The form engine has read 35 real forms, but has only filled in the local copies. How real sites react to an attached file is
   based on their markup.
+- The extension has only been used on the local test forms. The addresses of real confirmation pages are taken from the
+  boards' known patterns. If one is missed, choose "I have submitted it".
 - Preparing and submitting have only been run against the local test forms with an imitated AI. The quality of real resumes, letters and answers
   is unknown until a real provider is used.
 - The truth check is strict and works on words: numbers, names, skills and words for more responsibility. It cannot notice every

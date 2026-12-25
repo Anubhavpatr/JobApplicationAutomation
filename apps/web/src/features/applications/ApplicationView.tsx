@@ -1,7 +1,7 @@
 import type { ApplicationDetail } from "@jobpilot/contracts";
+import { Notice } from "@jobpilot/ui";
 import { ArrowLeft, ExternalLink, FileText, Plus } from "lucide-react";
 import { Loading } from "../../components/Loading.tsx";
-import { Notice } from "../../components/Notice.tsx";
 import { Panel } from "../../components/Panel.tsx";
 import { timeAgo } from "../../lib/dates.ts";
 import { Actions } from "./Actions.tsx";

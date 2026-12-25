@@ -22,6 +22,7 @@
   "include": [
     "packages/*/src",
     "apps/*/src",
+    "apps/extension/build",
     "apps/*/tests",
     "tests"
   ]

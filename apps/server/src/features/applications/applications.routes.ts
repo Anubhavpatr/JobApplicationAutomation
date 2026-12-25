@@ -26,7 +26,7 @@ export async function applicationsRoutes(app: FastifyInstance) {
   app.post("/applications/:id/approve", async (request) => { await review.approve(idOf(request), ApproveInputSchema.parse(request.body).updatedAt); return service.getApplication(idOf(request)); });
   app.put("/applications/:id/answer", async (request) => { await review.editAnswer(idOf(request), AnswerEditSchema.parse(request.body)); return service.getApplication(idOf(request)); });
   app.put("/applications/:id/letter", async (request) => { await review.editLetter(idOf(request), LetterEditSchema.parse(request.body)); return service.getApplication(idOf(request)); });
-  app.put("/applications/:id/outcome", async (request) => { await review.setOutcome(idOf(request), OutcomeInputSchema.parse(request.body).submitted); return service.getApplication(idOf(request)); });
+  app.put("/applications/:id/outcome", async (request) => { await review.setOutcome(idOf(request), OutcomeInputSchema.parse(request.body)); return service.getApplication(idOf(request)); });
   app.get("/applications/:id/files/:file", async (request, reply) => {
     const { id, file } = FileParams.parse(request.params);
     const location = documentPath(id, file);

@@ -8,6 +8,8 @@ const CONFIRMATION_ADDRESS = /\/(thanks|confirmation)\/?$/;
 const EMAILED_CODE = /(sent|emailed)[^.]{0,80}(security|verification) code|(security|verification) code[^.]{0,80}(sent|emailed|your email)|enter the (security|verification) code/i;
 const LONGEST_ERROR = 300;
 
+export const isConfirmationPage = () => CONFIRMATION_ADDRESS.test(location.pathname);
+
 /**
  * What the page shows after Submit was pressed. "confirmed" needs clear proof, since it is recorded as a sent
  * application. Text alone is not enough while the form is still there: a job advert can thank people for applying.
@@ -16,7 +18,7 @@ export function readOutcome(): PageOutcome {
   const text = clean(document.body.innerText).replace(/’/g, "'");
   const thanks = THANKS.exec(text)?.[0];
   const formGone = !findSubmitButton();
-  if (formGone && (thanks || CONFIRMATION_ADDRESS.test(location.pathname))) return { state: "confirmed", detail: thanks ?? location.pathname };
+  if (formGone && (thanks || isConfirmationPage())) return { state: "confirmed", detail: thanks ?? location.pathname };
   if (showsCaptcha()) return { state: "captcha", detail: "The site is asking for a CAPTCHA." };
   if (EMAILED_CODE.test(text)) return { state: "code", detail: "The site sent a code to your email." };
   const errors = [...document.querySelectorAll<HTMLElement>("[role=alert], [class*='error' i]")]

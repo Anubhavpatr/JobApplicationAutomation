@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { APPLICATION_STATES, type Answer, type ApplicationDetail, type ApplicationQuery, type ApplicationState, type FormField, type Profile, type QueueInput, type QueueResult, type Work } from "@jobpilot/contracts";
+import type { JobPage } from "../../integrations/job-boards/registry.ts";
 import type { Browser } from "playwright-core";
 import { UserFacingError } from "../../errors/user-facing-error.ts";
 import { publish } from "../../live-updates/live-updates.ts";
@@ -29,6 +30,8 @@ export async function queueJobs(input: QueueInput): Promise<QueueResult> {
 }
 
 export const listApplications = (query: ApplicationQuery) => repository.listApplications(query);
+
+export const findApplicationByPage = (url: string, job?: JobPage) => repository.findByPage(url, job);
 
 export async function getApplication(id: number): Promise<ApplicationDetail> {
   const application = await repository.readApplication(id);

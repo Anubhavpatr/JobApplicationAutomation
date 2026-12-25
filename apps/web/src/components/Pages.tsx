@@ -1,5 +1,5 @@
+import { Button } from "@jobpilot/ui";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Button } from "./Button.tsx";
 
 export function Pages({ label, page, pages, onPage }: { label: string; page: number; pages: number; onPage(page: number): void }) {
   if (pages <= 1) return null;

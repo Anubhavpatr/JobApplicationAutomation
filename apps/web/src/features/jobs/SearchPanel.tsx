@@ -1,6 +1,6 @@
 import type { SearchView } from "@jobpilot/contracts";
+import { Notice } from "@jobpilot/ui";
 import { CONTROL, Field } from "../../components/Field.tsx";
-import { Notice } from "../../components/Notice.tsx";
 import { Panel } from "../../components/Panel.tsx";
 import { useChangePreferences } from "./jobs.queries.ts";
 import { PhraseList } from "./PhraseList.tsx";

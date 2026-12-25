@@ -1,5 +1,5 @@
+import { Button } from "@jobpilot/ui";
 import { Plus, Trash2 } from "lucide-react";
-import { Button } from "../../components/Button.tsx";
 import { Panel } from "../../components/Panel.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { ErrorOf } from "../../lib/use-form.ts";

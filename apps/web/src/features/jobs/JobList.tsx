@@ -1,8 +1,8 @@
 import { JOBS_PER_PAGE, type SearchView } from "@jobpilot/contracts";
+import { Notice } from "@jobpilot/ui";
 import { useState } from "react";
 import { CONTROL, Field } from "../../components/Field.tsx";
 import { Loading } from "../../components/Loading.tsx";
-import { Notice } from "../../components/Notice.tsx";
 import { Pages } from "../../components/Pages.tsx";
 import { useDelayed } from "../../lib/use-delayed.ts";
 import { useQueueJobs } from "../applications/applications.queries.ts";

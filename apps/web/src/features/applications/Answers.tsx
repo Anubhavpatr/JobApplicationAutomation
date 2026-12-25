@@ -1,10 +1,9 @@
 import type { Answer, ApplicationDetail, FormField } from "@jobpilot/contracts";
+import { Button, Notice } from "@jobpilot/ui";
 import { Pencil, Save } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { AnswerInput } from "../../components/AnswerInput.tsx";
-import { Button } from "../../components/Button.tsx";
 import { IconButton } from "../../components/IconButton.tsx";
-import { Notice } from "../../components/Notice.tsx";
 import { Panel } from "../../components/Panel.tsx";
 import { getDraft, setDraft, useDraft } from "../../lib/drafts.ts";
 import { useEditAnswer } from "./applications.queries.ts";

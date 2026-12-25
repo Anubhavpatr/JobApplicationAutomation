@@ -1,6 +1,6 @@
+import { Button } from "@jobpilot/ui";
 import { Plus, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Button } from "../../components/Button.tsx";
 import { CONTROL, Field } from "../../components/Field.tsx";
 
 interface Props { label: string; hint: string; phrases: string[]; onChange(phrases: string[]): void }

@@ -21,17 +21,6 @@ export function findChanges(reviewed: FormField[], now: FormField[], answers: An
   ];
 }
 
-/** Reasons to let the user finish the form, found before anything is sent. */
-export function findBlockers(fields: FormField[], answers: Answer[], sendLetter: boolean, results: { key: string; ok: boolean }[]): string[] {
-  const answered = new Set(answers.filter(({ values }) => values.length).map(({ key }) => key));
-  const labels = new Map(fields.map(({ key, label }) => [key, label]));
-  return [
-    ...fields.filter(({ kind, required }) => required && (kind === "file" || (kind === "cover_letter" && !sendLetter))).map(({ label }) => `"${label}" needs a file from you.`),
-    ...fields.filter((field) => field.required && !isFile(field) && !answered.has(field.key)).map(({ label }) => `"${label}" is not answered.`),
-    ...results.filter(({ ok }) => !ok).map(({ key }) => `"${labels.get(key) ?? key}" did not keep the approved answer.`),
-  ];
-}
-
 export type Sent = { state: "submitted" | "needs_you" | "check_result"; note: string | null };
 
 /** How long an error has to stay on the page. Some appear for a moment while the application is still being sent. */

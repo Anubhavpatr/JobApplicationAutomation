@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import type { FilledForm, FillInstruction, FormField, PageOutcome } from "@jobpilot/contracts";
+import type { FilledForm, FillInstruction, FormField, PageOutcome, PreparedForm } from "@jobpilot/contracts";
 import type * as engine from "@jobpilot/form-engine";
 import { build } from "esbuild";
 import type { Browser, Page } from "playwright-core";
@@ -23,6 +23,8 @@ export interface FormPage {
   page: Page;
   read(): Promise<FormField[]>;
   fill(instructions: FillInstruction[]): Promise<FilledForm>;
+  /** Fills in everything that was approved, over several rounds if questions appear. */
+  fillPrepared(prepared: PreparedForm): Promise<engine.FilledPreparedForm>;
   outcome(): Promise<PageOutcome>;
   /** Why the browser would refuse to send the form as it is. Empty if it would not. */
   findSubmitProblems(): Promise<string[]>;
@@ -45,6 +47,7 @@ export async function openForm(browser: Browser, url: string): Promise<FormPage>
       page,
       read: () => page.evaluate(() => jobPilotForm.readForm()),
       fill: (instructions) => page.evaluate((list) => jobPilotForm.fillForm(list), instructions),
+      fillPrepared: (prepared) => page.evaluate((approved) => jobPilotForm.fillPrepared(approved), prepared),
       outcome: () => page.evaluate(() => jobPilotForm.readOutcome()),
       findSubmitProblems: () => page.evaluate(() => jobPilotForm.findSubmitProblems()),
       submit: () => page.evaluate(() => { jobPilotForm.findSubmitButton()!.click(); }),

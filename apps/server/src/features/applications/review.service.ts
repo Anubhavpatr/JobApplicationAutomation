@@ -1,4 +1,4 @@
-import { takesLetter, type AnswerEdit, type ApplicationDetail, type LetterEdit } from "@jobpilot/contracts";
+import { takesLetter, type AnswerEdit, type ApplicationDetail, type LetterEdit, type OutcomeInput } from "@jobpilot/contracts";
 import { UserFacingError } from "../../errors/user-facing-error.ts";
 import { publish } from "../../live-updates/live-updates.ts";
 import { fitToField } from "../questions/questions.rules.ts";
@@ -45,10 +45,10 @@ export async function editLetter(id: number, { text, send, updatedAt }: LetterEd
 }
 
 /** The user says what happened, after finishing by hand or checking an unclear result. */
-export async function setOutcome(id: number, submitted: boolean) {
+export async function setOutcome(id: number, { submitted, confirmedBySite }: OutcomeInput) {
   const { state } = await getApplication(id);
   const allowed = state === "check_result" || (state === "needs_you" && submitted);
-  const moved = allowed && (submitted ? await repository.moveTo(id, "submitted", "You marked it as submitted")
+  const moved = allowed && (submitted ? await repository.moveTo(id, "submitted", confirmedBySite ? "You sent it, and the site confirmed it" : "You marked it as submitted")
     : await repository.moveTo(id, "needs_you", "You marked it as not submitted", "It was not submitted. You can send it yourself on the company's page."));
   if (!moved) throw new UserFacingError("This application is not waiting for its result.", 409);
   changed();

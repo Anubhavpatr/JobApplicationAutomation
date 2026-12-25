@@ -1,0 +1,2 @@
+/** Not a secret. It only gives the extension the same id on every computer, which the backend checks. */
+export const PUBLIC_KEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1Fd1LM3JiagY5xleeU6m2WhqFfomwXg57nWlXfsQUK2tqyP0njTuM0OHNsTZ26BfzPpAred4Urgdojq30zYVAlC5hp1uZFk8c97EVChg19A1CjxLMFQTSK8SctJM4J4dXOt83VqbvoFVA5Ncbvo3W90FKl6VEadShyjlDPC40fh5R/Jn++PA97qFT93vL55acznWsuJOxzOAvisRoB1uQZqwTdZkO+GPwmfyRkqLBnc2sPZKLjNfLOv5W2vf/qHfJ5cjTjlHc4FznICfJ+GTb2hTPA7Q5l18X3FlKEBJRQEGztOwvddTqC/huzHhYjnyG4I7qgTitn33tyY8+Z6kjwIDAQAB";

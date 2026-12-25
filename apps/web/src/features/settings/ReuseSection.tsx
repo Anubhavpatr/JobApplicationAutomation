@@ -1,7 +1,6 @@
 import type { AiReuse, Settings } from "@jobpilot/contracts";
+import { Button, Notice } from "@jobpilot/ui";
 import { Eraser } from "lucide-react";
-import { Button } from "../../components/Button.tsx";
-import { Notice } from "../../components/Notice.tsx";
 import { Panel } from "../../components/Panel.tsx";
 import { useAiReuse, useClearAiAnswers } from "./settings.queries.ts";
 

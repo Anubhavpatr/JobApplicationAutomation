@@ -1,8 +1,7 @@
 import { takesLetter, type ApplicationDetail } from "@jobpilot/contracts";
+import { Button, Notice } from "@jobpilot/ui";
 import { MailX, Pencil, Save, Send } from "lucide-react";
 import { useState } from "react";
-import { Button } from "../../components/Button.tsx";
-import { Notice } from "../../components/Notice.tsx";
 import { Panel } from "../../components/Panel.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import { getDraft, setDraft, useDraft } from "../../lib/drafts.ts";

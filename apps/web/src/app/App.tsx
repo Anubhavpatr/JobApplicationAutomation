@@ -1,3 +1,4 @@
+import { useLiveUpdates } from "@jobpilot/ui";
 import { BriefcaseBusiness, Building2, CircleHelp, Eye, FileCheck2, ListChecks, Settings, UserRound, WifiOff, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ComponentType } from "react";
 import { ApplicationsPage } from "../features/applications/ApplicationsPage.tsx";
@@ -10,7 +11,6 @@ import { QuestionsPage } from "../features/questions/QuestionsPage.tsx";
 import { SettingsPage } from "../features/settings/SettingsPage.tsx";
 import { SourcesPage } from "../features/sources/SourcesPage.tsx";
 import { useUnsavedWarning } from "../lib/use-form.ts";
-import { useLiveUpdates } from "./use-live-updates.ts";
 
 const PAGES: Record<string, { title: string; Icon: LucideIcon; Page: ComponentType<{ id?: string }> }> = {
   jobs: { title: "Jobs", Icon: ListChecks, Page: JobsPage },
@@ -31,7 +31,7 @@ function currentPage() {
 export function App() {
   const [{ name: page, id }, setPage] = useState<{ name: string; id?: string }>(currentPage);
   const waiting: Record<string, number | undefined> = { questions: useQuestions().data?.open.length, review: useWork().data?.counts.ready };
-  const { connected } = useLiveUpdates();
+  const { connected } = useLiveUpdates(location.origin);
   useUnsavedWarning();
   useEffect(() => {
     const update = () => { setPage(currentPage()); scrollTo(0, 0); };

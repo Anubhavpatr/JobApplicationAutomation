@@ -1,6 +1,6 @@
+import { Button } from "@jobpilot/ui";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Button } from "../../components/Button.tsx";
 import { Loading } from "../../components/Loading.tsx";
 import { ApplicationView } from "./ApplicationView.tsx";
 import { useApplications } from "./applications.queries.ts";

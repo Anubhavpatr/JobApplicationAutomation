@@ -1,9 +1,8 @@
 import { AddSourceSchema } from "@jobpilot/contracts";
+import { Button, Notice } from "@jobpilot/ui";
 import { Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Button } from "../../components/Button.tsx";
 import { CONTROL, Field } from "../../components/Field.tsx";
-import { Notice } from "../../components/Notice.tsx";
 import { Panel } from "../../components/Panel.tsx";
 import { useAddSource } from "./sources.queries.ts";
 

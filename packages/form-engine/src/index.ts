@@ -4,5 +4,6 @@
  */
 export { readForm } from "./scan/read-form.ts";
 export { fillForm } from "./fill/fill-form.ts";
+export { fillPrepared, type FilledPreparedForm } from "./prepared/fill-prepared.ts";
 export { findSubmitButton, findSubmitProblems } from "./outcome/submit-button.ts";
-export { readOutcome } from "./outcome/read-outcome.ts";
+export { isConfirmationPage, readOutcome } from "./outcome/read-outcome.ts";

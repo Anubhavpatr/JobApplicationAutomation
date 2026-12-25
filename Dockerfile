@@ -4,14 +4,16 @@ ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip
 COPY package.json package-lock.json ./
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
+COPY apps/extension/package.json apps/extension/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/form-engine/package.json packages/form-engine/
+COPY packages/ui/package.json packages/ui/
 
 FROM base AS dashboard
-RUN npm ci --no-audit --no-fund -w @jobpilot/web -w @jobpilot/contracts --include-workspace-root
+RUN npm ci --no-audit --no-fund -w @jobpilot/web -w @jobpilot/contracts -w @jobpilot/ui --include-workspace-root
 COPY packages packages
 COPY apps/web apps/web
-RUN npm run build
+RUN npm run build -w @jobpilot/web
 
 FROM base
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=4100 DATA_DIR=/data CHROME_PATH=/usr/bin/chromium

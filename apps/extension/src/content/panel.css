@@ -1,0 +1,8 @@
+@import "@jobpilot/ui/theme.css";
+@source ".";
+
+/* Job sites choose their own base text size, which would otherwise resize the panel. */
+@theme { --spacing: 4px; --text-sm: 14px; --text-sm--line-height: 20px; --radius-md: 6px; }
+
+/* Tailwind registers this for whole documents only, not for a separate part of a page like this one. */
+:host { all: initial; --tw-border-style: solid; }

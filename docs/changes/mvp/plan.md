@@ -75,15 +75,18 @@ apps/
   extension/
     src/
       background/                 backend connection, tab tracking
-      content/                    form filling, confirmation detection
+      content/                    panel on the form page, confirmation detection
       popup/                      connection status, waiting reviews
       lib/                        messaging
+    build/                        manifest, and one file per part
 packages/
   contracts/src/                  types and schemas shared by all apps, one folder per feature
   form-engine/src/
     scan/                         finding fields and labels
     fill/                         one file per kind of field
     outcome/                      confirmation, CAPTCHA and error detection
+    prepared/                     filling in an approved application, for workers and extension
+  ui/src/                         look and backend access shared by dashboard and extension
 tests/
   test-form/                      local copies of the three form styles
   e2e/                            full journeys

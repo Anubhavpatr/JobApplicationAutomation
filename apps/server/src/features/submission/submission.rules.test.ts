@@ -1,6 +1,6 @@
 import type { Answer, FormField } from "@jobpilot/contracts";
 import { describe, expect, it } from "vitest";
-import { createOutcomeReader, findBlockers, findChanges } from "./submission.rules.ts";
+import { createOutcomeReader, findChanges } from "./submission.rules.ts";
 
 const field = (key: string, change: Partial<FormField> = {}): FormField => ({ key, label: key, help: "", kind: "text", required: true, options: [], multiple: false, ...change });
 const answer = (key: string, ...values: string[]): Answer => ({ key, values, source: "saved" });
@@ -17,13 +17,6 @@ describe("findChanges", () => {
     expect(changes(reviewed.filter(({ key }) => key !== "name"))).toHaveLength(1);
     expect(changes(reviewed.map((item) => (item.key === "tool" ? { ...item, options: ["B", "C"] } : item)))).toHaveLength(1);
   });
-});
-
-it("hands over what JobPilot cannot or may not fill in", () => {
-  const fields = [field("name"), field("letter", { kind: "cover_letter" }), field("cv", { kind: "resume" })];
-  expect(findBlockers(fields, [answer("name", "Asha")], true, [{ key: "name", ok: true }])).toEqual([]);
-  expect(findBlockers(fields, [answer("name", "Asha")], false, [{ key: "cv", ok: false }])).toHaveLength(2);
-  expect(findBlockers([...fields, field("work sample", { kind: "file" })], [answer("name")], true, [])).toHaveLength(2);
 });
 
 describe("createOutcomeReader", () => {

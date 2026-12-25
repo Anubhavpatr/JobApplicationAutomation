@@ -1,9 +1,8 @@
 import type { ProviderId, Settings } from "@jobpilot/contracts";
+import { Button, Notice } from "@jobpilot/ui";
 import { PlugZap } from "lucide-react";
 import type { ReactNode } from "react";
-import { Button } from "../../components/Button.tsx";
 import { CONTROL, Field } from "../../components/Field.tsx";
-import { Notice } from "../../components/Notice.tsx";
 import { Panel } from "../../components/Panel.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import type { ErrorOf } from "../../lib/use-form.ts";

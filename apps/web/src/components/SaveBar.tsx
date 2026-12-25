@@ -1,6 +1,5 @@
+import { Button, Notice } from "@jobpilot/ui";
 import { Save } from "lucide-react";
-import { Button } from "./Button.tsx";
-import { Notice } from "./Notice.tsx";
 
 interface Props { label: string; edited: boolean; invalid: boolean; saving: boolean; saved: boolean; error: Error | null; idle: string; onSave(): void }
 

@@ -47,7 +47,8 @@ export const AnswerEditSchema = Reviewed.extend({ key: z.string(), values: z.arr
 export type AnswerEdit = z.infer<typeof AnswerEditSchema>;
 export const LetterEditSchema = Reviewed.extend({ text: z.string().trim().min(1, "Enter a letter, or choose not to send one").max(5000, "This letter is too long"), send: z.boolean() });
 export type LetterEdit = z.infer<typeof LetterEditSchema>;
-export const OutcomeInputSchema = z.object({ submitted: z.boolean() });
+export const OutcomeInputSchema = z.object({ submitted: z.boolean(), /** The extension saw the site's confirmation, so nobody had to say it. */ confirmedBySite: z.boolean().default(false) });
+export type OutcomeInput = z.infer<typeof OutcomeInputSchema>;
 
 export const WorkSchema = z.object({
   counts: z.record(ApplicationStateSchema, z.number()), paused: z.boolean(),

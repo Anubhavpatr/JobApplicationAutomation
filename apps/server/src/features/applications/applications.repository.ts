@@ -1,4 +1,5 @@
 import type { Answer, Application, ApplicationDetail, ApplicationQuery, ApplicationState, FormField, Resume } from "@jobpilot/contracts";
+import type { JobPage } from "../../integrations/job-boards/registry.ts";
 import { APPLICATIONS_PER_PAGE } from "@jobpilot/contracts";
 import { pool, query } from "../../database/postgres/connection.ts";
 import { statesBefore } from "./applications.rules.ts";
@@ -141,6 +142,13 @@ export async function listApplications({ page, state }: ApplicationQuery): Promi
   const [{ total }] = await query<{ total: number }>("select count(*)::int total from applications where $1::text is null or state = $1", [state ?? null]);
   const rows = await query<Application>(`select ${COLUMNS} ${FROM} where $1::text is null or a.state = $1 order by a.updated_at desc, a.id desc limit ${APPLICATIONS_PER_PAGE} offset $2`, [state ?? null, (page - 1) * APPLICATIONS_PER_PAGE]);
   return { total, applications: rows.map(toText) };
+}
+
+/** Finds the application for a page by the job it shows, or by the exact address of its form. */
+export async function findByPage(url: string, job?: JobPage): Promise<Application | undefined> {
+  const [row] = await query<Application>(`select ${COLUMNS} ${FROM} where j.form_url = $1 or (s.board = $2 and lower(s.company_id) = lower($3) and j.external_id = $4) limit 1`,
+    [url, job?.board ?? null, job?.companyId ?? null, job?.jobId ?? null]);
+  return row && toText(row);
 }
 
 export async function readApplication(id: number): Promise<ApplicationDetail | undefined> {

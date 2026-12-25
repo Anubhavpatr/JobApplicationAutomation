@@ -17,6 +17,11 @@ const replies: Record<JobBoardId, { page: string; empty: unknown; reply: unknown
     reply: { jobs: [{ id: "11", title: "Engineer", jobUrl: "https://x.example/11", applyUrl: "https://x.example/11/application", location: "Australia", isRemote: true, publishedAt: "2026-12-01T00:00:00Z", descriptionPlain: "Build & run. Java" }, { id: "12", title: "Secret", jobUrl: "", applyUrl: "", isListed: false }] },
   },
 };
+const JOB_PAGES: Record<JobBoardId, string[]> = {
+  greenhouse: ["https://job-boards.greenhouse.io/example/jobs/11?gh_src=x", "https://job-boards.greenhouse.io/example/jobs/11/confirmation", "https://boards.greenhouse.io/embed/job_app?for=example&token=11"],
+  lever: ["https://jobs.lever.co/example/11", "https://jobs.lever.co/example/11/apply", "https://jobs.lever.co/example/11/thanks"],
+  ashby: ["https://jobs.ashbyhq.com/example/11", "https://jobs.ashbyhq.com/example/11/application?utm=x"],
+};
 const respond = (...responses: Response[]) => vi.stubGlobal("fetch", vi.fn(async () => responses.length > 1 ? responses.shift()! : responses[0].clone()));
 afterEach(() => vi.unstubAllGlobals());
 
@@ -30,6 +35,11 @@ describe.each(Object.entries(replies))("%s", (id, { page, reply, empty }) => {
   it("recognises only its own addresses", () => {
     expect(board.recognise(new URL(page))).toBe("example");
     for (const other of ["https://evil.example/example", `https://${new URL(page).hostname}.evil.example/example`, `https://${new URL(page).hostname}/`]) expect(board.recognise(new URL(other))).toBeNull();
+  });
+  it("recognises the job on each of its pages", () => {
+    const job = { companyId: "example", jobId: "11" };
+    for (const address of JOB_PAGES[id as JobBoardId]) expect(board.recogniseJob(new URL(address)), address).toEqual(job);
+    for (const other of [new URL("/example", page), new URL("/example/11", "https://evil.example")]) expect(board.recogniseJob(other)).toBeNull();
   });
   it("reads jobs into the shared format", async () => {
     respond(Response.json(reply));

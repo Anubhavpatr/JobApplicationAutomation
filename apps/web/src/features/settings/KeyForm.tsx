@@ -1,8 +1,7 @@
 import { KeyInputSchema, type KeySource, type ProviderId } from "@jobpilot/contracts";
+import { Button, Notice } from "@jobpilot/ui";
 import { KeyRound, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Button } from "../../components/Button.tsx";
-import { Notice } from "../../components/Notice.tsx";
 import { TextField } from "../../components/TextField.tsx";
 import { PROVIDER_NAMES } from "./provider-names.ts";
 import { useRemoveKey, useSaveKey } from "./settings.queries.ts";

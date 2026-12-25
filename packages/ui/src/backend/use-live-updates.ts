@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 const RETRY_MS = 2000;
 
 /** Reloads cached data when the backend says it changed. The first part of each query key is the event's name. */
-export function useLiveUpdates(): { connected: boolean } {
+export function useLiveUpdates(backend: string): { connected: boolean } {
   const queries = useQueryClient();
   const [connected, setConnected] = useState(true);
   useEffect(() => {
@@ -14,7 +14,7 @@ export function useLiveUpdates(): { connected: boolean } {
     let closed = false;
     let dropped = false;
     const connect = () => {
-      socket = new WebSocket(`ws://${location.host}/api/ws`);
+      socket = new WebSocket(`${backend.replace(/^http/, "ws")}/api/ws`);
       socket.onopen = () => {
         setConnected(true);
         if (dropped) void queries.invalidateQueries(); // changes may have been missed
@@ -32,6 +32,6 @@ export function useLiveUpdates(): { connected: boolean } {
     };
     connect();
     return () => { closed = true; clearTimeout(timer); socket.close(); };
-  }, [queries]);
+  }, [queries, backend]);
   return { connected };
 }

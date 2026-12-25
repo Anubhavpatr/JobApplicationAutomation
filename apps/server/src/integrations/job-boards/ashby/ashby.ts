@@ -13,6 +13,11 @@ export const ashby: JobBoard = {
     const [first] = url.pathname.split("/").filter(Boolean);
     return url.hostname === "jobs.ashbyhq.com" && first ? decodeURIComponent(first) : null;
   },
+  recogniseJob(url) {
+    const companyId = ashby.recognise(url);
+    const jobId = url.pathname.split("/").filter(Boolean)[1];
+    return companyId && jobId ? { companyId, jobId } : null;
+  },
   async list(companyId) {
     const { jobs } = await fetchListing(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(companyId)}`, Listing);
     return {

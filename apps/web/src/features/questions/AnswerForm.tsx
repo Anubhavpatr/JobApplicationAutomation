@@ -1,9 +1,8 @@
 import { AnswerInputSchema, type Question } from "@jobpilot/contracts";
+import { Button, Notice } from "@jobpilot/ui";
 import { Save } from "lucide-react";
 import type { ReactNode } from "react";
 import { AnswerInput } from "../../components/AnswerInput.tsx";
-import { Button } from "../../components/Button.tsx";
-import { Notice } from "../../components/Notice.tsx";
 import { setDraft, useDraft } from "../../lib/drafts.ts";
 import { useSaveAnswer } from "./questions.queries.ts";
 

@@ -1,6 +1,5 @@
+import { Button, Notice } from "@jobpilot/ui";
 import { LoaderCircle, RotateCw } from "lucide-react";
-import { Button } from "./Button.tsx";
-import { Notice } from "./Notice.tsx";
 
 export function Loading({ error, onRetry }: { error: Error | null; onRetry(): void }) {
   if (!error) return <p role="status" className="flex items-center gap-2 text-muted"><LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />Loading…</p>;

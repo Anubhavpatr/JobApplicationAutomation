@@ -1,7 +1,6 @@
 import type { ApplicationDetail } from "@jobpilot/contracts";
+import { Button, Notice } from "@jobpilot/ui";
 import { Ban, CircleCheck, CircleX, ExternalLink, RotateCw, Send } from "lucide-react";
-import { Button } from "../../components/Button.tsx";
-import { Notice } from "../../components/Notice.tsx";
 import { useHasDrafts } from "../../lib/drafts.ts";
 import { useApplicationAction, useApprove, useSetOutcome } from "./applications.queries.ts";
 
@@ -30,6 +29,7 @@ export function Actions({ application: { id, state, updatedAt, formUrl } }: { ap
         {state === "failed" && <Button icon={RotateCw} disabled={busy} onClick={() => action.mutate("retry")}>Try again</Button>}
         {CAN_SKIP.includes(state) && <Button icon={Ban} data-action="skip" disabled={busy} onClick={() => { if (confirm("Skip this job? It cannot be queued again.")) action.mutate("skip"); }}>Skip this job</Button>}
       </div>
+      {state === "needs_you" && <p className="text-sm text-muted">With the JobPilot extension in Chrome, the form can be filled in for you there. You press Submit.</p>}
       {unsaved && <Notice kind="info">Save or cancel your change before approving.</Notice>}
       {error && <Notice kind="bad">{error.message}</Notice>}
     </div>

@@ -1,7 +1,6 @@
 import type { SearchView } from "@jobpilot/contracts";
+import { Button, Notice } from "@jobpilot/ui";
 import { Plus, Sparkles } from "lucide-react";
-import { Button } from "../../components/Button.tsx";
-import { Notice } from "../../components/Notice.tsx";
 import { useSuggestTitles } from "./jobs.queries.ts";
 import { includes, PhraseList } from "./PhraseList.tsx";
 
