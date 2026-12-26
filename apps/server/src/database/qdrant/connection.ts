@@ -1,5 +1,6 @@
 import { QdrantClient } from "@qdrant/js-client-rest";
 import { environment } from "../../config/environment.ts";
+import { callService } from "../../tracing/call-service.ts";
 
 const TRIES = 3;
 const PAUSE_MS = 200;
@@ -26,6 +27,6 @@ async function withRetries<T>(task: () => Promise<T>): Promise<T> {
 export const qdrant = new Proxy(client, {
   get(target, name) {
     const member: unknown = Reflect.get(target, name);
-    return typeof member === "function" ? (...values: unknown[]) => withRetries(async () => member.apply(target, values)) : member;
+    return typeof member === "function" ? (...values: unknown[]) => withRetries(() => callService({ service: "qdrant", operation: String(name) }, async () => member.apply(target, values))) : member;
   },
 });

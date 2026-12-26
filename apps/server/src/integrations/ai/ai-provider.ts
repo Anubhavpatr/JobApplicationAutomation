@@ -16,7 +16,8 @@ export interface AiProvider {
   listModels(): Promise<string[]>;
 }
 
-export interface AiConnection { apiKey?: string; baseUrl?: string }
+/** `name` is how measurements call the provider. */
+export interface AiConnection { name: string; apiKey?: string; baseUrl?: string }
 
 export class AiError extends UserFacingError {
   /** `affectsAll` marks problems with the provider itself, such as a rate limit. Every other request would fail too. */

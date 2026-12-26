@@ -163,6 +163,14 @@ export async function readApplication(userId: number, id: number): Promise<Appli
 }
 
 export const countStates = (userId: number) => query<{ state: ApplicationState; count: number }>("select state, count(*)::int from applications where user_id = $1 group by state", [userId]);
+/** Of everyone. Paused and disabled users do not count as waiting. */
+export async function readWaiting(): Promise<{ states: Map<string, number>; oldestSeconds: number }> {
+  const states = await query<{ state: string; count: number }>("select state, count(*)::int from applications group by state");
+  const [{ seconds }] = await query<{ seconds: number }>(`select coalesce(extract(epoch from now() - min(updated_at)), 0)::int as seconds from applications a where state in ('queued', 'approved')
+    and exists (select 1 from accounts where id = a.user_id and state = 'active') and not exists (select 1 from paused_users where user_id = a.user_id)`);
+  return { states: new Map(states.map(({ state, count }) => [state, count])), oldestSeconds: seconds };
+}
+
 export const readPaused = async (userId: number) => (await query("select 1 from paused_users where user_id = $1", [userId])).length > 0;
 export const writePaused = (userId: number, paused: boolean) =>
   query(paused ? "insert into paused_users(user_id) values ($1) on conflict do nothing" : "delete from paused_users where user_id = $1", [userId]);

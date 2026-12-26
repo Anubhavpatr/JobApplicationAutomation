@@ -30,8 +30,10 @@ export const createApi = (backend: string, { readToken, onSignedOut }: BackendAc
   const data: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
     if (response.status === 401 && !path.startsWith("/sign-in")) onSignedOut?.(); // while signing in it means a wrong password or code
-    const message = (data as { error?: unknown } | undefined)?.error;
-    throw new ApiError(typeof message === "string" ? message : `The backend returned an error (${response.status}).`, response.status);
+    const { error: message, trace } = (data ?? {}) as { error?: unknown; trace?: unknown };
+    // Only for problems nobody expects. With it, monitoring shows everything that happened.
+    const number = response.status >= 500 && typeof trace === "string" ? `\nProblem number: ${trace}` : "";
+    throw new ApiError((typeof message === "string" ? message : `The backend returned an error (${response.status}).`) + number, response.status);
   }
   const result = schema.safeParse(data);
   if (!result.success) throw new Error("The backend sent data this page does not understand. Restart it with npm start, then reload the page.");

@@ -7,6 +7,9 @@ import { startLiveUpdates, subscribe } from "../live-updates/live-updates.ts";
 import { explainError } from "./explain-error.ts";
 import { prepareApplication } from "./prepare-application.ts";
 import { submitApplication } from "./submit-application.ts";
+import { newTrace, traced } from "../tracing/context.ts";
+import { measureStep } from "../tracing/metrics.ts";
+import { log } from "../tracing/logger.ts";
 
 const LOOK_AGAIN_MS = 15_000;
 const CLOSE_CHROME_AFTER_MS = 30_000;
@@ -41,29 +44,31 @@ export async function startApplicationWorkers(): Promise<() => Promise<void>> {
           const claimed = await claimNext(waiting);
           if (!claimed) break;
           setWaitingFor(claimed.userId, null);
-          const work: Promise<void> = workOn(claimed).finally(() => { active.delete(work); idleSince = Date.now(); void look(); });
-          active.add(work);
+          const working: Promise<void> = workOn(claimed).finally(() => { active.delete(working); idleSince = Date.now(); void look(); });
+          active.add(working);
         }
       }
       // Chrome uses a lot of memory, but starting it again for every approval would make the user wait.
       if (!active.size && !stopped && Date.now() - idleSince >= CLOSE_CHROME_AFTER_MS) await closeChrome();
     } catch (error) {
-      console.error("Looking for queued applications failed:", error);
+      log.error("Looking for queued applications failed", {}, error);
     } finally {
       looking = false;
       if (lookAgain && !stopped) void look(); // asked for while Chrome was closing
     }
   }
 
-  async function workOn(claimed: Claimed) {
+  const workOn = (claimed: Claimed) => traced({ trace: newTrace(), account: claimed.userId, application: claimed.id, step: claimed.state === "submitting" ? "submit" : "prepare" }, () => work(claimed));
+
+  async function work(claimed: Claimed) {
     const { id, userId, state } = claimed;
     try {
       const browser = await sharedChrome().catch((error: Error) => { throw new ChromeError(error.message); });
-      if (state === "submitting") await submitApplication(userId, id, browser, () => stopped);
-      else await prepareApplication(userId, id, browser);
+      if (state === "submitting") await measureStep("submit", () => submitApplication(userId, id, browser, () => stopped));
+      else await measureStep("prepare", () => prepareApplication(userId, id, browser));
     } catch (error) {
       if (stopped) return; // the next start continues it
-      await report(claimed, error as Error).catch((problem) => console.error(`Application ${id} could not be updated:`, problem));
+      await report(claimed, error as Error).catch((problem) => log.error("An application could not be updated", {}, problem));
     }
   }
 
@@ -78,7 +83,7 @@ export async function startApplicationWorkers(): Promise<() => Promise<void>> {
       await putBack(claimed, reason);
       return;
     }
-    if (!(error instanceof UserFacingError)) console.error(`Application ${id} failed:`, error);
+    if (!(error instanceof UserFacingError)) log.error("Preparing an application failed", {}, error);
     await fail(userId, id, explainError(error));
   }
 

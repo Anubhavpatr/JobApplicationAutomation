@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { userOf } from "../../app/access.ts";
 import * as service from "./sources.service.ts";
+import { log } from "../../tracing/logger.ts";
 
 const SourceParams = z.object({ id: z.coerce.number().int().positive() });
 
@@ -18,7 +19,7 @@ export async function sourcesRoutes(app: FastifyInstance) {
   });
   // Checking takes minutes, so the reply does not wait for it. Live updates report the progress.
   app.post("/sources/check", async () => {
-    service.checkAllSources().catch((error) => console.error("Checking job boards failed:", error));
+    service.checkAllSources().catch((error) => log.error("Checking job boards failed", {}, error));
     return { started: true };
   });
 }

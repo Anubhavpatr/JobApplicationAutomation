@@ -1,12 +1,15 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { callService } from "../../../tracing/call-service.ts";
+import { currentContext } from "../../../tracing/context.ts";
 import { AiError, type AiConnection, type AiProvider } from "../ai-provider.ts";
 import { parseAnswer } from "../parse-answer.ts";
 
+const ASK_TIMEOUT_MS = 10 * 60_000;
 const SUPPORTS_EFFORT = /^claude-(opus|sonnet|fable|haiku)-5/;
 const SUPPORTS_FALLBACK = /^claude-(opus-5|sonnet-5-[56]|fable-5)/;
 
-export function claude({ apiKey, baseUrl }: AiConnection): AiProvider {
+export function claude({ name, apiKey, baseUrl }: AiConnection): AiProvider {
   const client = new Anthropic({ apiKey, ...(baseUrl ? { baseURL: baseUrl } : {}), maxRetries: 4 });
   return {
     async ask({ model, schema, system, context, input }) {
@@ -14,7 +17,7 @@ export function claude({ apiKey, baseUrl }: AiConnection): AiProvider {
       // why it stopped, and raise its own technical error.
       const { type, schema: jsonSchema } = zodOutputFormat(schema);
       try {
-        const message = await client.beta.messages.stream({
+        const message = await callService({ service: `ai ${name}`, operation: "ask", timeoutMs: ASK_TIMEOUT_MS }, (signal) => client.beta.messages.stream({
           model,
           max_tokens: 32_000,
           system: [
@@ -25,7 +28,7 @@ export function claude({ apiKey, baseUrl }: AiConnection): AiProvider {
           output_config: { format: { type, schema: jsonSchema }, ...(SUPPORTS_EFFORT.test(model) ? { effort: "medium" as const } : {}) },
           // If a safety check wrongly declines a request, the API retries it on another Claude model.
           ...(SUPPORTS_FALLBACK.test(model) ? { betas: ["server-side-fallback-2026-07-01" as const], fallbacks: "default" as const } : {}),
-        }).finalMessage();
+        }, { signal, headers: { "x-request-id": currentContext().trace } }).finalMessage());
         if (message.stop_reason !== "end_turn") throw new AiError(`Claude stopped before finishing (${message.stop_reason}). Try again.`);
         return parseAnswer(schema, message.content.map((block) => (block.type === "text" ? block.text : "")).join(""));
       } catch (error) {
@@ -34,9 +37,11 @@ export function claude({ apiKey, baseUrl }: AiConnection): AiProvider {
     },
     async listModels() {
       try {
-        const ids: string[] = [];
-        for await (const model of client.models.list()) ids.push(model.id);
-        return ids;
+        return await callService({ service: `ai ${name}`, operation: "list models" }, async (signal) => {
+          const ids: string[] = [];
+          for await (const model of client.models.list({}, { signal })) ids.push(model.id);
+          return ids;
+        });
       } catch (error) {
         throw explain(error);
       }

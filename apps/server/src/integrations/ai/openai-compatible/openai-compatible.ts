@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fetchFrom } from "../../../tracing/call-service.ts";
 import { AiError, type AiConnection, type AiProvider } from "../ai-provider.ts";
 import { parseAnswer } from "../parse-answer.ts";
 
@@ -10,14 +11,14 @@ const LIST_TIMEOUT_MS = 20_000;
 const ChatReply = z.object({ choices: z.array(z.object({ message: z.object({ content: z.string().nullish() }) })).min(1) });
 const ModelList = z.object({ data: z.array(z.object({ id: z.string() })) });
 
-export function openAiCompatible({ apiKey, baseUrl }: AiConnection): AiProvider {
+export function openAiCompatible({ name, apiKey, baseUrl }: AiConnection): AiProvider {
   const base = (baseUrl ?? "").replace(/\/+$/, "");
   const headers = { "content-type": "application/json", ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) };
 
   async function send(path: string, timeout: number, body?: object): Promise<Response> {
     try {
-      return await fetch(`${base}${path}`, {
-        method: body ? "POST" : "GET", headers, body: body && JSON.stringify(body), signal: AbortSignal.timeout(timeout),
+      return await fetchFrom({ service: `ai ${name}`, operation: body ? "ask" : "list models", timeoutMs: timeout, passTrace: true }, `${base}${path}`, {
+        method: body ? "POST" : "GET", headers, body: body && JSON.stringify(body),
       });
     } catch {
       throw new AiError(`Could not reach the AI provider at ${base}.`, true);

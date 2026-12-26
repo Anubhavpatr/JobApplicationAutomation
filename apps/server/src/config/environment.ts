@@ -24,5 +24,13 @@ export const environment = {
   dataFolder: process.env.DATA_DIR || path.join(projectRoot, "data"),
   /** A browser to use instead of the installed Chrome. The Docker image sets it. */
   chromePath: process.env.CHROME_PATH || "",
+  /** Where Prometheus reads measurements. Never part of the dashboard's address. */
+  metricsPort: Number(process.env.METRICS_PORT || 4101),
+  /** Where logs are sent besides the terminal. Empty means nowhere. */
+  lokiUrl: process.env.LOKI_URL ?? "http://127.0.0.1:3110",
+  /** The least important kind of log that the terminal shows: debug, info, warn or error. */
+  terminalLogs: process.env.TERMINAL_LOGS || "info",
+  /** What this program does, as a label for its logs. */
+  part: "backend",
   dashboardFolder: path.join(projectRoot, "apps/web/dist"),
 };

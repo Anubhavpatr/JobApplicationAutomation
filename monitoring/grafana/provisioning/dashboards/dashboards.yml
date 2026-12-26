@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: JobPilot
+    folder: JobPilot
+    type: file
+    allowUiUpdates: false # the files are the source
+    options: { path: /etc/grafana/dashboards }

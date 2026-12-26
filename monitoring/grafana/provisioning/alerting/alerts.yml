@@ -1,0 +1,62 @@
+apiVersion: 1
+# Each alert is one question to Prometheus whose answer is above zero while something is wrong.
+groups:
+  - orgId: 1
+    name: jobpilot
+    folder: JobPilot
+    interval: 1m
+    rules:
+      - uid: errors-rise
+        title: Requests keep failing
+        condition: above
+        for: 5m
+        noDataState: OK
+        execErrState: OK
+        annotations: { summary: "More than 1 in 20 requests to the backend failed in the last 10 minutes. See the Overview dashboard." }
+        data:
+          - refId: value
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: value
+              instant: true
+              expr: 'sum(rate(jobpilot_request_seconds_count{status="5xx"}[10m])) / sum(rate(jobpilot_request_seconds_count[10m])) > 0.05'
+          - refId: above
+            datasourceUid: __expr__
+            model: { refId: above, type: threshold, expression: value, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+      - uid: work-stuck
+        title: Applications are stuck
+        condition: above
+        for: 10m
+        noDataState: OK
+        execErrState: OK
+        annotations: { summary: "Applications wait, but none was prepared or submitted in the last 30 minutes." }
+        data:
+          - refId: value
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: value
+              instant: true
+              expr: 'max(jobpilot_oldest_waiting_seconds) > 1800 unless sum(increase(jobpilot_step_seconds_count{outcome="ok",step=~"prepare|submit"}[30m])) > 0'
+          - refId: above
+            datasourceUid: __expr__
+            model: { refId: above, type: threshold, expression: value, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+      - uid: ai-fails
+        title: AI requests fail
+        condition: above
+        for: 5m
+        noDataState: OK
+        execErrState: OK
+        annotations: { summary: "Every AI request of the last 10 minutes failed." }
+        data:
+          - refId: value
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: value
+              instant: true
+              expr: 'sum(increase(jobpilot_call_seconds_count{service=~"ai .*",outcome!="ok"}[10m])) > 0 unless sum(increase(jobpilot_call_seconds_count{service=~"ai .*",outcome="ok"}[10m])) > 0'
+          - refId: above
+            datasourceUid: __expr__
+            model: { refId: above, type: threshold, expression: value, conditions: [{ evaluator: { type: gt, params: [0] } }] }

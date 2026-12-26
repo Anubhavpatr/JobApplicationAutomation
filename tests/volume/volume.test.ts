@@ -1,7 +1,7 @@
 import { freemem } from "node:os";
 import { afterAll, expect, it, vi } from "vitest";
 import { query } from "../../apps/server/src/database/postgres/connection.ts";
-import { answerAll, call, close, configure, forms, lever, queue, reset, start, stop } from "../../apps/server/tests/support/bench.ts";
+import { answerAll, call, close, configure, forms, lever, queue, reset, start, stop, user } from "../../apps/server/tests/support/bench.ts";
 
 vi.mock("../../apps/server/src/integrations/embeddings/embeddings.ts", () => import("../../apps/server/tests/support/fake-embeddings.ts"));
 
@@ -53,11 +53,12 @@ it(`handles ${APPLICATIONS} applications without losing one or sending one twice
   await reset();
   await configure({ workers: WORKERS, perCompanyLimit: APPLICATIONS / COMPANIES });
   await query(`insert into sources(board, company_id, company) select 'lever', 'c' || n, 'Company ' || n from generate_series(1, ${COMPANIES}) n`);
-  const insertJobs = (from: number, to: number, form: string) => query(`insert into jobs(source_id, external_id, title, title_words, location, place_keys, remote, url, form_url, description, score, missing_skills)
-    select s.id, 'v' || n, 'Engineer', '{engineer}', 'Melbourne', '{AU.07.2158177}', false, 'https://example.com', ${form}, 'Java and Kubernetes', 50, '{Kubernetes}'
+  const insertJobs = (from: number, to: number, form: string) => query(`insert into jobs(source_id, external_id, title, title_words, location, place_keys, remote, url, form_url, description)
+    select s.id, 'v' || n, 'Engineer', '{engineer}', 'Melbourne', '{AU.07.2158177}', false, 'https://example.com', ${form}, 'Java and Kubernetes'
     from generate_series(${from}, ${to}) n join sources s on s.company_id = 'c' || (n % ${COMPANIES} + 1) returning id::int`);
   const jobs = await insertJobs(1, APPLICATIONS, `'${forms.url}/' || (array['${FORMS.join("','")}'])[n % ${FORMS.length} + 1] || '/v' || n`) as { id: number }[];
   await insertJobs(APPLICATIONS + 1, APPLICATIONS + OTHER_JOBS, "'https://example.com/' || n");
+  await query("insert into job_scores(user_id, job_id, score, matched_skills, missing_skills, scored_for) select $1, id, 50, '{Java}', '{Kubernetes}', 'earlier' from jobs", [user.id]);
   await query("analyze"); // Postgres does this by itself within a minute, but the jobs never arrive this suddenly
   for (let from = 0; from < jobs.length; from += 100) await queue(...jobs.slice(from, from + 100).map(({ id }) => id));
   expect(await counts()).toEqual({ queued: APPLICATIONS });

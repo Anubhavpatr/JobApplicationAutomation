@@ -20,13 +20,16 @@ import { settingsRoutes } from "../features/settings/settings.routes.ts";
 import { systemSettingsRoutes } from "../features/settings/system-settings.routes.ts";
 import { sourcesRoutes } from "../features/sources/sources.routes.ts";
 import { onSessionEnd, startLiveUpdates, stopLiveUpdates, subscribe } from "../live-updates/live-updates.ts";
+import { log } from "../tracing/logger.ts";
 import { guardEndpoints, inGroup, signedIn } from "./access.ts";
 import { checkHealth } from "./health.ts";
 import { isAllowedRequest } from "./request-guard.ts";
+import { traceRequests } from "./trace-requests.ts";
 
 export async function createServer(): Promise<FastifyInstance> {
-  const app = Fastify({ logger: { level: "warn" }, bodyLimit: 2 * 1024 * 1024 });
+  const app = Fastify({ logger: false, bodyLimit: 2 * 1024 * 1024 });
 
+  traceRequests(app);
   app.addHook("onRequest", async (request, reply) => {
     // Another website could show the dashboard in a frame and trick the user into pressing its buttons. It frames its own PDFs.
     reply.header("content-security-policy", "frame-ancestors 'self'").header("x-frame-options", "SAMEORIGIN");
@@ -36,11 +39,12 @@ export async function createServer(): Promise<FastifyInstance> {
   });
 
   app.setErrorHandler((error: Error & { statusCode?: number }, request, reply) => {
-    if (error instanceof UserFacingError) return reply.code(error.status).send({ error: error.message });
+    const { trace } = request.tracing;
+    if (error instanceof UserFacingError) return reply.code(error.status).send({ error: error.message, trace });
     if (error instanceof ZodError) return reply.code(400).send({ error: z.prettifyError(error) });
     if (error.statusCode && error.statusCode < 500) return reply.code(error.statusCode).send({ error: error.message });
-    request.log.error(error);
-    return reply.code(500).send({ error: "Something went wrong in the backend. Its window shows the details." });
+    log.error("A request failed", { method: request.method, route: request.routeOptions.url }, error);
+    return reply.code(500).send({ error: "Something went wrong in the backend.", trace });
   });
 
   await startLiveUpdates();

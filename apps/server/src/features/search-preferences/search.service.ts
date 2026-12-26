@@ -6,6 +6,7 @@ import { findPlace } from "../places/place-index.ts";
 import { getMasterResume } from "../profile/profile.service.ts";
 import { askAi } from "../ai/ai.service.ts";
 import * as repository from "./search.repository.ts";
+import { log } from "../../tracing/logger.ts";
 
 const MOST_SUGGESTIONS = 12;
 const INSTRUCTIONS = `You suggest job titles to search for, based on a resume.
@@ -39,7 +40,7 @@ export async function suggestTitlesForNewResume(userId: number) {
   if (!master || (await repository.readSearch(userId)).suggestedFor === master.fingerprint) return;
   // Titles already on the resume need no AI, so there is something to choose from at once and if the AI fails.
   await storeSuggestions(userId, heldTitles(master.resume), master.fingerprint);
-  await askForTitles(userId).catch((error) => console.warn("Only titles from the resume are suggested:", (error as Error).message));
+  await askForTitles(userId).catch((error) => log.warn("Only titles from the resume are suggested", { account: userId }, error));
 }
 
 /** `fresh` asks the AI again even if it has seen this resume before. */

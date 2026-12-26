@@ -58,11 +58,11 @@ describe.each<[string, (connection: AiConnection) => AiProvider]>([["claude", cl
 
 it("claude refuses an answer that was cut off", async () => {
   ai.replyWith({ text: '{"city":"Pune"}', stopReason: "max_tokens" });
-  await expect(claude({ apiKey: "k", baseUrl: ai.url }).ask(request)).rejects.toThrow(/stopped before finishing/);
+  await expect(claude({ name: "claude", apiKey: "k", baseUrl: ai.url }).ask(request)).rejects.toThrow(/stopped before finishing/);
 });
 
 it("openAiCompatible steps down for models without JSON schema support", async () => {
   ai.replyWith({ status: 400 }, { text: '```json\n{"city":"Pune"}\n```' });
-  expect(await openAiCompatible({ baseUrl: ai.url }).ask(request)).toEqual({ city: "Pune" });
+  expect(await openAiCompatible({ name: "custom", baseUrl: ai.url }).ask(request)).toEqual({ city: "Pune" });
   expect(ai.received.map((sent) => sent.body.response_format?.type)).toEqual(["json_schema", "json_object"]);
 });

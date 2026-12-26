@@ -58,9 +58,9 @@ async function connect(userId: number, id: ProviderId, settings: Settings): Prom
   const entry = aiProviders[id];
   const apiKey = await readKey(userId, id);
   if (entry.needsKey && !apiKey) throw new UserFacingError(`Add a ${entry.name} API key in Settings first.`, 409);
-  if (id !== "custom") return entry.connect({ apiKey });
+  if (id !== "custom") return entry.connect({ name: id, apiKey });
   if (!settings.customBaseUrl) throw new UserFacingError("Add the custom provider's address in Settings first.", 409);
-  return entry.connect({ apiKey, baseUrl: settings.customBaseUrl });
+  return entry.connect({ name: id, apiKey, baseUrl: settings.customBaseUrl });
 }
 
 async function readKey(userId: number, id: ProviderId): Promise<string | undefined> {

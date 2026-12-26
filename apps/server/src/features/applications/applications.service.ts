@@ -8,6 +8,7 @@ import { createLetterPdf, createPdfs, saveFile, writeDocuments, type Documents }
 import { findCandidates, getCandidates, type ApplicationJob } from "../jobs/jobs.service.ts";
 import { getMasterResume } from "../profile/profile.service.ts";
 import { getPreferences } from "../search-preferences/search.service.ts";
+import { oldestWaitingSeconds, waitingWork } from "../../tracing/metrics.ts";
 import { deleteAnswer, saveAnswer } from "../questions/questions.service.ts";
 import type { Sent } from "../submission/submission.rules.ts";
 import { getSelectedAi, getSettings } from "../settings/settings.service.ts";
@@ -85,6 +86,13 @@ export const forgetAnswer = (userId: number, id: number) => deleteAnswer(userId,
 
 export async function releaseAnswered(userId: number) {
   if (await repository.releaseAnswered(userId)) changed(userId);
+}
+
+/** For monitoring: how much waits, and for how long. */
+export async function measureWaiting() {
+  const { states, oldestSeconds } = await repository.readWaiting();
+  for (const state of APPLICATION_STATES) waitingWork.set({ state }, states.get(state) ?? 0);
+  oldestWaitingSeconds.set(oldestSeconds);
 }
 
 // What the workers use. They get the application's owner when they claim it.

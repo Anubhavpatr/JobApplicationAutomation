@@ -36,6 +36,39 @@ services:
       timeout: 3s
       retries: 30
     restart: unless-stopped
+  # Monitoring: measurements, logs, and the dashboards that show both. The application works without it.
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=90d", "--storage.tsdb.retention.size=2GB"]
+    ports: ["127.0.0.1:9190:9090"]
+    volumes: ["./monitoring/prometheus:/etc/prometheus:ro", "prometheus:/prometheus"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    mem_limit: 256m
+    restart: unless-stopped
+  loki:
+    image: grafana/loki:3.6.24
+    command: ["-config.file=/etc/loki/loki.yml"]
+    ports: ["127.0.0.1:3110:3100"]
+    volumes: ["./monitoring/loki:/etc/loki:ro", "loki:/loki"]
+    mem_limit: 256m
+    restart: unless-stopped
+  grafana:
+    image: grafana/grafana:13.4.1
+    # Without a password of its own it would accept "admin", so it stays closed instead. Everything else still starts.
+    entrypoint: ["/bin/sh", "-c", "[ -n \"$$GF_SECURITY_ADMIN_PASSWORD\" ] && exec /run.sh; echo 'Set GRAFANA_PASSWORD in the file .env to use Grafana'; exec sleep infinity"]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+    ports: ["127.0.0.1:3300:3000"]
+    volumes: ["./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro", "./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro", "grafana:/var/lib/grafana"]
+    depends_on: [prometheus, loki]
+    mem_limit: 384m
+    restart: unless-stopped
   # Started only by "npm run docker". Otherwise the application runs outside Docker with "npm start".
   app:
     profiles: ["app"]
@@ -45,7 +78,15 @@ services:
       DATABASE_URL: postgres://jobpilot:jobpilot@postgres:5432/jobpilot
       QDRANT_URL: http://qdrant:6333
       REDIS_URL: redis://redis:6379
-    # The application has no sign-in. Never publish this port beyond 127.0.0.1.
+      LOKI_URL: http://loki:3100
+      # From the file .env beside this one. The application container never gets the file itself.
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:4100}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+    # Without HTTPS, passwords could be read on the way. So this port stays on this computer until there is a server with HTTPS.
     ports: ["127.0.0.1:4100:4100"]
     volumes: ["./data:/data"]
     depends_on:
@@ -57,3 +98,6 @@ volumes:
   pgdata:
   qdrant:
   redis:
+  prometheus:
+  loki:
+  grafana:

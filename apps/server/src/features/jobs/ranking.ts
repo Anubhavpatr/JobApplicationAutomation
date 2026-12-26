@@ -6,6 +6,7 @@ import { getMasterResume } from "../profile/profile.service.ts";
 import { getPreferences } from "../search-preferences/search.service.ts";
 import { describeJob, describeResume, scoreJob } from "./job-score.ts";
 import * as repository from "./jobs.repository.ts";
+import { log } from "../../tracing/logger.ts";
 
 const BATCH = 64;
 const MOST_REMEMBERED = 50; // vectors of resumes
@@ -33,7 +34,7 @@ async function run() {
         if (await rankBatch(userId)) waiting.add(userId);
         problems.delete(userId);
       } catch (error) {
-        console.error("Scoring jobs stopped:", error);
+        log.error("Scoring jobs stopped", { account: userId }, error);
         problems.add(userId);
       }
       if (problems.has(userId) !== failedBefore) publish({ type: "changed", what: "jobs" }, userId);

@@ -4,6 +4,7 @@ import { UserFacingError } from "../../errors/user-facing-error.ts";
 import type { AiRequest } from "../../integrations/ai/ai-provider.ts";
 import { getSelectedAi } from "../settings/settings.service.ts";
 import * as stored from "./stored-answers.ts";
+import { log } from "../../tracing/logger.ts";
 
 type Question<T> = Omit<AiRequest<T>, "model">;
 
@@ -80,7 +81,7 @@ export async function getReuse(userId: number): Promise<AiReuse> {
 
 export async function clearStoredAnswers(userId: number) {
   await stored.clear(userId).catch((error) => {
-    console.error("Could not clear the stored AI answers:", error);
+    log.error("Could not clear the stored AI answers", {}, error);
     throw new UserFacingError("The stored answers could not be cleared, because the cache is not available. Check that Docker is running.", 503);
   });
 }

@@ -6,6 +6,7 @@ import { countBySource, saveBoardJobs } from "../jobs/jobs.service.ts";
 import { getSystemSettings } from "../settings/system-settings.service.ts";
 import * as repository from "./sources.repository.ts";
 import { STARTER_COMPANIES } from "./starter-companies.ts";
+import { log } from "../../tracing/logger.ts";
 
 const CHECKS_AT_ONCE = 4;
 let checking: Promise<void> | undefined;
@@ -73,7 +74,7 @@ async function checkSource(id: number) {
     await repository.recordCheck(id, null, company);
   } catch (error) {
     // One failing board must not stop the others. Its stored jobs stay as they were.
-    if (!(error instanceof UserFacingError)) console.error(`Checking ${source.company} failed:`, error);
+    if (!(error instanceof UserFacingError)) log.error("Checking a company failed", { source: source.board }, error);
     await repository.recordCheck(id, error instanceof UserFacingError ? error.message : "The jobs could not be saved.");
   }
   announceChanges();

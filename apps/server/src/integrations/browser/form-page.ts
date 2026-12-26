@@ -3,6 +3,7 @@ import type { FilledForm, FillInstruction, FormField, PageOutcome, PreparedForm 
 import type * as engine from "@jobpilot/form-engine";
 import { build } from "esbuild";
 import type { Browser, Page } from "playwright-core";
+import { callService } from "../../tracing/call-service.ts";
 
 const OPEN_TIMEOUT_MS = 45_000;
 const ACTION_TIMEOUT_MS = 20_000;
@@ -42,7 +43,7 @@ export async function openForm(browser: Browser, url: string): Promise<FormPage>
     // Added to every page, so it is also there on the page that follows Submit.
     await context.addInitScript({ content: await engineScript() });
     const page = await context.newPage();
-    await page.goto(url, { timeout: OPEN_TIMEOUT_MS, waitUntil: "domcontentloaded" });
+    await callService({ service: "form page", operation: "open", timeoutMs: OPEN_TIMEOUT_MS + 5_000 }, () => page.goto(url, { timeout: OPEN_TIMEOUT_MS, waitUntil: "domcontentloaded" }));
     let earlierThanks: string[] = []; // kept here, because Submit can lead to another page
     return {
       page,

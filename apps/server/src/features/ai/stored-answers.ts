@@ -4,6 +4,8 @@ import * as answers from "../../database/redis/ai-answers.ts";
 import { redis } from "../../database/redis/connection.ts";
 import { embed } from "../../integrations/embeddings/embeddings.ts";
 import { meanTheSame } from "./same-meaning.ts";
+import { log } from "../../tracing/logger.ts";
+import { aiAnswers } from "../../tracing/metrics.ts";
 
 const KEEP_SECONDS = 30 * 24 * 60 * 60;
 const LEAST_SIMILARITY = 0.8; // only finds candidates, meanTheSame() decides
@@ -16,7 +18,7 @@ async function orNothing<T, Nothing>(task: () => Promise<T>, nothing: Nothing): 
   try {
     return await task();
   } catch (error) {
-    console.warn("Skipped the AI answer cache:", (error as Error).message);
+    log.warn("Skipped the AI answer cache", {}, error);
     return nothing;
   }
 }
@@ -42,7 +44,10 @@ export const storeForMeaning = (userId: number, answered: (questions.AiQuestion 
   await questions.saveAiQuestions(userId, answered.map(({ answer: _, ...item }, index) => ({ ...item, vector: vectors[index] })), KEEP_SECONDS);
 }, undefined);
 
-export const count = (userId: number, what: "reused" | "sent", by = 1) => orNothing(() => answers.count(userId, what, by), undefined);
+export const count = (userId: number, what: "reused" | "sent", by = 1) => {
+  aiAnswers.inc({ source: what === "sent" ? "provider" : "used again" }, by);
+  return orNothing(() => answers.count(userId, what, by), undefined);
+};
 export const readCounts = (userId: number) => orNothing(() => answers.readCounts(userId), undefined);
 
 /** Unlike the rest, this reports a failure, because the user asked for it. */

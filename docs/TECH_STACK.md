@@ -76,7 +76,7 @@ another project on the development machine uses it.
 
 | Part | Choice | Status | Why |
 | --- | --- | --- | --- |
-| Measurements | Prometheus 3 in Docker, with `prom-client` 15 | Prometheus chosen, client proposed | It collects them from the backend and workers at regular intervals |
+| Measurements | Prometheus 3 in Docker, with `@prometheus-io/client` 0.16 | Prometheus chosen, client proposed | It collects them from the backend and workers at regular intervals |
 | Log storage | Loki 3 in Docker | Chosen | Searches logs beside the measurements |
 | Writing logs | `pino` 10 with `pino-loki` 3 | Proposed | Fastify already logs with Pino. It sends in the background, both with `npm start` and in Docker |
 | Dashboards and alerts | Grafana 13 in Docker | Chosen | Shows Prometheus and Loki together. Set up from files in the repository |

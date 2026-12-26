@@ -6,6 +6,7 @@ import { readPreparedForm } from "../features/submission/prepared-form.ts";
 import { createOutcomeReader, findChanges, UNCLEAR, type Sent } from "../features/submission/submission.rules.ts";
 import { openForm, type FormPage } from "../integrations/browser/form-page.ts";
 import { explainError } from "./explain-error.ts";
+import { log } from "../tracing/logger.ts";
 
 const RESULT_TIMEOUT_MS = 30_000;
 const LOOK_EVERY_MS = 300;
@@ -35,15 +36,15 @@ export async function submitApplication(userId: number, id: number, browser: Bro
     pressed = await recordSubmitPressed(id);
     if (!pressed) return; // someone else decided about it in the meantime, or the account was disabled
     // The page may leave for the next one so quickly that the click itself seems to fail. Only the result counts.
-    await form.submit().catch((error) => console.error(`Pressing Submit for application ${id} was interrupted:`, error));
+    await form.submit().catch((error) => log.warn("Pressing Submit was interrupted", {}, error));
     await finishSubmission(userId, id, await waitForResult(form, createOutcomeReader(before)));
   } catch (error) {
     if (pressed) {
-      console.error(`Application ${id} was sent, but the result is unknown:`, error);
+      log.error("An application was sent, but the result is unknown", {}, error);
       return await finishSubmission(userId, id, UNCLEAR);
     }
     if (isStopping()) return;
-    if (!(error instanceof UserFacingError)) console.error(`Application ${id} could not be submitted:`, error);
+    if (!(error instanceof UserFacingError)) log.error("An application could not be submitted", {}, error);
     await returnToReview(userId, id, `Nothing was sent. ${explainError(error as Error)}`);
   } finally {
     await form?.close().catch(() => undefined);
