@@ -48,4 +48,5 @@ We follow an AI-native software development lifecycle, one stage at a time.
 - Never submit an application to a real employer, or upload a file to one, while developing or testing.
 - Never read `.env`. Never commit secrets, resumes or other personal data.
 - Ask before pushing to a remote.
+- Before calling a part done, start it once the way the user will: `npm test` as a whole, and every container it adds.
 - Keep each fact in one document and link to it.

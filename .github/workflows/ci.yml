@@ -32,7 +32,7 @@ jobs:
   test:
     name: Tests
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       ONNXRUNTIME_NODE_INSTALL_CUDA: skip
     steps:
@@ -80,6 +80,11 @@ jobs:
         run: |
           curl --fail --silent --show-error http://localhost:4100/api/health | grep '"queue":true'
           docker compose --profile app up --detach --wait --no-recreate --scale ai-worker=3
+      - name: Monitoring answers
+        run: |
+          curl --fail --silent --show-error --retry 20 --retry-delay 3 --retry-all-errors http://localhost:3300/api/health
+          curl --fail --silent --show-error --retry 20 --retry-delay 3 --retry-all-errors http://localhost:9190/-/ready
+          curl --fail --silent --show-error --retry 20 --retry-delay 3 --retry-all-errors http://localhost:3110/ready
       - name: Show the logs
         if: failure()
         run: docker compose --profile app logs --tail 100

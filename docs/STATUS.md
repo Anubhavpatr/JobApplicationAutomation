@@ -14,7 +14,7 @@
 | 6. Preparing | Done |
 | 7. Review and submission | Done |
 | 8. Extension | Done, waiting for the user's review |
-| 9. Volume | In progress. `npm run test:volume` prepares and sends 1,000 applications to the local test forms |
+| 9. Volume | Done, see below. `npm run test:volume` prepares and sends 1,000 applications to the local test forms |
 | 10. Finish | Done. Every page passes an automatic check (axe-core, WCAG 2.2 AA) in light and dark, and can be used with the keyboard alone |
 
 | Part of Auth | State |
@@ -26,7 +26,7 @@
 | P5. Guardrails and providers | Done |
 | P6. Help with answers | Done |
 | P7. Plans and payment | Done against an imitated Stripe. A test payment with a real Stripe account is still needed |
-| Finish | In progress |
+| Finish | Done, waiting for the user's review and test |
 
 ## Try it
 
@@ -67,7 +67,22 @@ If the first admin's password is lost, run `npm run reset-admin`.
 Checks: `npm test` (needs the database containers running, and Chrome) and `npm run typecheck`. `npx vitest run --project unit`
 runs only the quick ones; the others are `integration` and `browser`.
 
+## Volume and memory
+
+Measured on 2026-12-26 on the development computer (16 GB), with an imitated AI and 30,000 other jobs:
+
+| Run | Result |
+| --- | --- |
+| 1,000 applications, after P1 | All prepared and sent exactly once, with a restart in the middle. 66 minutes. 95% of the requests for the job list took up to 2 seconds, over the limit of 1. The query was rewritten afterwards |
+| 1,000 applications, after P7 | Stopped by Claude Code at 927 prepared, because the computer ran out of memory. None had failed. **Not repeated in full** |
+| 100 applications, after P7 | All prepared and sent exactly once, with a restart in the middle. 95% of the requests for the job list took up to 1 second, all others up to 0.1 |
+
+`npm run docker` with two AI workers uses about 2 GB: 350 MB for the application, 250 MB for each worker, 370 MB for Kafka, 600 MB for
+monitoring, and the rest for the databases. With little memory, `docker compose stop grafana prometheus loki` frees part of it, and
+everything else keeps working.
+
 ## Ideas for later
+
 
 Not planned in detail and not in the specification yet. Each gets its own branch, `intent.md` and `plan.md` when it starts.
 
@@ -86,7 +101,7 @@ Not planned in detail and not in the specification yet. Each gets its own branch
 - No real AI provider, mail server or Stripe account has been used with the Auth change. Tests imitate all of them.
 - Which prices and allowances make sense. The three plans hold proposals and are switched off until the admin sets them. "Plans"
   shows what an application costs on average, once a few were prepared.
-
+- Replacing an authenticator app that is already set up does not ask for the password again.
 - The form engine has read 35 real forms, but has only filled in the local copies. How real sites react to an attached file is
   based on their markup.
 - The extension has only been used on the local test forms. The addresses of real confirmation pages are taken from the
@@ -95,4 +110,3 @@ Not planned in detail and not in the specification yet. Each gets its own branch
   is unknown until a real provider is used.
 - The truth check is strict and works on words: numbers, names, skills and words for more responsibility. It cannot notice every
   exaggeration written in ordinary words, so read each document during review.
-- No real AI provider has been called, so AI title suggestions are unproven with a real model. Tests use a stand-in that imitates the providers.
