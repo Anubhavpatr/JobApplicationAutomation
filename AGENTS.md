@@ -5,16 +5,16 @@ copying them here.
 
 ## The project
 
-A locally run system, for one user, that finds jobs, tailors a truthful resume to each one, fills in the
-application form, and submits after the user approves.
+A locally run system that finds jobs, tailors a truthful resume to each one, fills in the application form, and submits
+after the user approves. An admin invites the users, and each user's data is their own.
 
 ## Where to look
 
 | Question | Read |
 | --- | --- |
 | What does the whole product do, and which rules must hold? | [docs/spec.md](docs/spec.md) (draft) |
-| What is the MVP, the part we are planning now? | [docs/changes/mvp/intent.md](docs/changes/mvp/intent.md) |
-| How will the MVP be built? | [docs/changes/mvp/plan.md](docs/changes/mvp/plan.md) |
+| What is the MVP, and how was it built? | [intent.md](docs/changes/mvp/intent.md) and [plan.md](docs/changes/mvp/plan.md) in `docs/changes/mvp/` |
+| What is Auth, the current change, and how is it built? | [intent.md](docs/changes/auth/intent.md) and [plan.md](docs/changes/auth/plan.md) in `docs/changes/auth/` |
 | Which technologies, and why? | [docs/TECH_STACK.md](docs/TECH_STACK.md) |
 | How should code be written? | [docs/STANDARDS.md](docs/STANDARDS.md) |
 | What is done, and what is next? | [docs/STATUS.md](docs/STATUS.md) |
@@ -29,7 +29,7 @@ what the product does, `docs/spec.md` is updated in the same branch. New ideas w
 ## How we work
 
 We follow an AI-native software development lifecycle, one stage at a time.
-**Current stage: build** (steps 9 and 10 of the MVP, then Auth, each following its `plan.md`).
+**Current stage: deploy** (Auth, on the branch `auth`).
 
 - **Build only what the approved `plan.md` covers, in its order,** and stop for the user's review where it says.
 - **For anything else, do not write code until the user explicitly asks.** That includes scaffolding,
@@ -49,4 +49,6 @@ We follow an AI-native software development lifecycle, one stage at a time.
 - Never read `.env`. Never commit secrets, resumes or other personal data.
 - Ask before pushing to a remote.
 - Before calling a part done, start it once the way the user will: `npm test` as a whole, and every container it adds.
+  Use the defaults we ship and the smallest setup, such as one AI key and no mail server. Values made up for a test hide problems there.
+- Run `npm run test:volume` on GitHub (`gh workflow run ci.yml --ref <branch>`), not on this computer, which has too little memory for it.
 - Keep each fact in one document and link to it.

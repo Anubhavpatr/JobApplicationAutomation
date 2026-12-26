@@ -1,7 +1,7 @@
 # Status
 
-**Stage: build.** The MVP was built step by step from [changes/mvp/plan.md](changes/mvp/plan.md). Auth follows, on the branch `auth`, from
-[changes/auth/plan.md](changes/auth/plan.md).
+**Stage: deploy.** The MVP was built step by step from [changes/mvp/plan.md](changes/mvp/plan.md), and Auth, on the branch `auth`, from
+[changes/auth/plan.md](changes/auth/plan.md). Auth was reviewed, and the findings are fixed. Next is the merge.
 
 | Step | State |
 | --- | --- |
