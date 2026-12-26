@@ -96,13 +96,13 @@ services:
       GF_SMTP_HOST: ${SMTP_HOST:-localhost}:${SMTP_PORT:-587}
       GF_SMTP_USER: ${SMTP_USERNAME:-}
       GF_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      GF_SMTP_FROM_ADDRESS: ${SMTP_SENDER:-jobpilot@localhost}
+      GF_SMTP_FROM_ADDRESS: ${SMTP_SENDER:-jobpilot@example.com}
       GF_SMTP_STARTTLS_POLICY: MandatoryStartTLS
-      ALERT_EMAIL: ${ALERT_EMAIL:-nobody@localhost}
+      ALERT_EMAIL: ${ALERT_EMAIL:-nobody@example.com}
     ports: ["127.0.0.1:3300:3000"]
     volumes: ["./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro", "./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro", "grafana:/var/lib/grafana"]
     depends_on: [prometheus, loki]
-    mem_limit: 384m
+    mem_limit: 512m
     restart: unless-stopped
   # Started only by "npm run docker". Otherwise the application runs outside Docker with "npm start", which does the AI work too.
   app:
