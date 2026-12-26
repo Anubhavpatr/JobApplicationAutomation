@@ -28,11 +28,11 @@ export function AdvancedSection({ settings, keys, edited, errorOf, onChange, onS
         </div>
         {provider === "custom" && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <TextField label="Address" placeholder="https://ai.example.com/v1" value={settings.customBaseUrl} error={errorOf("customBaseUrl")} onChange={(customBaseUrl) => onChange({ customBaseUrl })} hint="It receives your resume, so enter only one you trust." />
+            <TextField label="Address" placeholder="https://ai.example.com/v1" value={settings.customBaseUrl} error={errorOf("customBaseUrl")} onChange={(customBaseUrl) => onChange({ customBaseUrl })} hint="It receives your resume, so enter only one you trust. Changing it removes the saved key." />
             <TextField label="Model" value={settings.models.custom ?? ""} onChange={(custom) => onChange({ models: { ...settings.models, custom } })} />
           </div>
         )}
-        <KeyForm key={provider} provider={provider} source={keys[provider]} />
+        <KeyForm key={provider} provider={provider} source={keys[provider]} onBefore={provider === "custom" && edited ? onSave : undefined} />
         <ConnectionTest key={`${provider} test`} provider={provider} edited={edited} onSave={onSave} />
       </div>
     </details>

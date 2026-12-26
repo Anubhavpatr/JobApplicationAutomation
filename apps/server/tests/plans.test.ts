@@ -4,11 +4,12 @@ import { query } from "../src/database/postgres/connection.ts";
 import { connectRedis, disconnectRedis } from "../src/database/redis/connection.ts";
 import { prepareModels } from "../src/features/providers/provider-health.ts";
 import { reserve, settle } from "../src/features/plans/allowance.service.ts";
+import { putOffStep, claimStep, forgetOldSteps } from "../src/features/steps/steps.service.ts";
 import { tidyPlans } from "../src/features/plans/plans.service.ts";
 import { askAi } from "../src/features/ai/ai.service.ts";
 import { addTestAccount, PASSWORD, type TestAccount } from "./support/accounts.ts";
 import { app, call, close, configure, reset, user } from "./support/bench.ts";
-import { all, claude, stopAll } from "./support/fake-providers.ts";
+import { all, claude, gemini, stopAll } from "./support/fake-providers.ts";
 import { startFakeStripe, WEBHOOK_SECRET } from "./support/fake-stripe.ts";
 import { runStep } from "./support/run-step.ts";
 import { z } from "zod";
@@ -209,6 +210,54 @@ it("asks Stripe again when a message was lost, and says so when Stripe does not 
   expect(await allowance()).toMatchObject({ from: "plan" });
   stripe.breakDown(true);
   expect(await call("POST", "/plans/manage")).toMatchObject({ status: 502, body: { error: expect.stringMatching(/did not answer/) } });
+});
+
+it("starts a paid plan after an outage of Stripe, although Stripe sends its message only once", async () => {
+  const { customer } = await pay();
+  expect(await send(stripe.message(customer))).toBe(200);
+  stripe.breakDown(true);
+  const [{ id }] = await query<{ id: number }>("select id::int from steps where kind = 'sync_subscription'");
+  const error = await runStep(user.id, id).catch((problem: unknown) => problem);
+  const [{ claim, attempts }] = await query<{ claim: string; attempts: number }>("select claim, attempts from steps where id = $1", [id]);
+  await putOffStep({ id, claim, attempts } as NonNullable<Awaited<ReturnType<typeof claimStep>>>, error, { reason: "no answer", kind: "test" }, async () => {});
+  expect(await query("select status, attempts from steps where id = $1", [id])).toEqual([{ status: "waiting", attempts: 0 }]);
+  stripe.breakDown(false);
+  await query("update steps set status = 'pending' where id = $1", [id]);
+  await sync();
+  expect(await allowance()).toMatchObject({ from: "plan" });
+});
+
+it("takes a cheaper model when the best one no longer fits what is left, and waits when none does", async () => {
+  await call("PUT", "/admin/providers/keys/gemini", { key: "shared-key", password: PASSWORD }, admin);
+  for (const provider of all) provider.answerWith(() => ({ text: '{"ok":true}' }));
+  await allowance();
+  await query("update allowance_periods set used = 400000"); // of 500,000. The highest cost is above that for the first two models
+  const askLong = () => askAi(user.id, { purpose: "documents", length: "long", schema: z.object({ ok: z.boolean() }), instructions: "Say ok.", material: null, untrusted: {}, fresh: true });
+  expect(await askLong()).toEqual({ ok: true });
+  expect([claude, gemini].flatMap(({ received }) => received.flatMap(({ body }) => (body ? [body.model] : [])))).toEqual(["claude-haiku-5-5"]);
+  expect(await query("select state from provider_status where state <> 'working'")).toEqual([]); // nothing is wrong with the others
+  await query("update allowance_periods set used = allowance - 1");
+  await expect(askLong()).rejects.toMatchObject({ status: 409 });
+});
+
+it("keeps work that waits for a payment, however long that takes, and forgets what has ended", async () => {
+  await query(`insert into steps(user_id, kind, topic, status, trace, input, created_at, finished_at) select $1, 'suggest_titles', 'ai-priority', status, status, '{}', now() - interval '9 days', ended
+    from (values ('waiting', null), ('pending', null), ('done', now() - interval '2 days'), ('failed', now() - interval '2 days'), ('done', now())) step(status, ended)`, [user.id]);
+  await forgetOldSteps();
+  expect((await query<{ status: string }>("select status from steps where kind = 'suggest_titles' order by id")).map(({ status }) => status)).toEqual(["waiting", "pending", "done"]);
+});
+
+it("records what happens to a subscription, once", async () => {
+  const { customer } = await pay();
+  await news(customer);
+  await news(customer);
+  stripe.subscriptions[0].cancelAt = inDays(30);
+  await news(customer);
+  Object.assign(stripe.subscriptions[0], { status: "canceled", endedAt: new Date() });
+  await news(customer);
+  const { activity } = (await call("GET", "/admin/activity", undefined, admin)).body;
+  expect(activity.filter(({ kind }: { kind: string }) => kind.startsWith("subscription")).map(({ kind, about, detail }: Record<string, string>) => [kind, about, detail]))
+    .toEqual([["subscription ended", "Asha", "plan 1"], ["subscription cancelled", "Asha", "plan 1"], ["subscription started", "Asha", "plan 1"]]);
 });
 
 it("cancels the subscription of a deleted account", async () => {

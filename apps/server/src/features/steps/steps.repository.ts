@@ -79,9 +79,9 @@ export async function readWaitingReason(userId: number): Promise<string | null> 
   return (await query<{ reason: string }>("select reason from steps where user_id = $1 and status = 'waiting' and application_id is not null order by run_at desc limit 1", [userId]))[0]?.reason ?? null;
 }
 
-/** What was made for a screen is personal and of no use later. The rest is kept for a while, to look into problems. */
+/** What was made for a screen is personal and of no use later. Work that still waits, for example for a payment, stays (PLAN-6). The rest is kept for a while, to look into problems. */
 export async function forgetOld() {
-  await query("delete from steps where application_id is null and topic <> 'background' and created_at < now() - interval '1 day' and status <> 'processing'");
+  await query("delete from steps where application_id is null and topic <> 'background' and status in ('done', 'failed') and finished_at < now() - interval '1 day'");
   await query("delete from steps where status = 'done' and finished_at < now() - interval '30 days'");
   await query("delete from outbox where published_at < now() - interval '1 day'");
 }

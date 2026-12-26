@@ -7,6 +7,7 @@ export const ACTIVITY_KINDS = [
   "extension connected", "extension disconnected", "own key saved", "own key removed",
   "account created", "account changed", "account enabled", "account disabled", "access reset", "account deleted", "email check changed", "sessions ended", "system settings changed", "email settings changed", "step started again",
   "shared key saved", "shared key removed", "models changed", "plan changed", "plan given", "plan taken away",
+  "subscription started", "subscription changed", "subscription cancelled", "subscription continued", "subscription ended",
 ] as const;
 export const ActivityKindSchema = z.enum(ACTIVITY_KINDS);
 export type ActivityKind = z.infer<typeof ActivityKindSchema>;

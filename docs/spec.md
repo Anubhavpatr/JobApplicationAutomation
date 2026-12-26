@@ -212,7 +212,8 @@ country, because the right answer changes with the job's location.
 - **PLAN-4** A user's own key is used first. If it is missing, used up or failing, the shared keys are used, but only with an active
   plan or trial and remaining allowance.
 - **PLAN-5** Allowance is counted by the real cost of requests and cannot be exceeded by parallel work. Failed requests and reused
-  answers cost nothing. Unused allowance does not carry over.
+  answers cost nothing. Unused allowance does not carry over. A model that could cost more than what is left is passed over for the
+  next one the user allows, which can be a smaller model of the same provider.
 - **PLAN-6** When a paid month ends without payment, the shared keys stop. The user can still sign in, see and download everything,
   answer by hand and submit prepared applications. Waiting AI work continues after payment.
 - **PLAN-7** An upgrade applies at once. A downgrade or cancellation applies at the end of the paid month.
@@ -343,7 +344,7 @@ country, because the right answer changes with the job's location.
 
 - **SET-1** Switch the AI provider and model, or choose "Automatic (best available)", and test the connection. Own keys are entered
   under Advanced, closed by default.
-- **SET-2** Keys can be replaced or removed but never viewed again.
+- **SET-2** Keys can be replaced or removed but never viewed again. Changing the address of a custom provider removes its key.
 - **SET-3** Users change their per-company cap, similarity threshold and resume tailoring. The admin changes the number of workers
   and the sync interval.
 - **SET-4** Changes apply without a restart.

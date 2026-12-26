@@ -1205,5 +1205,8 @@ Where the finished code differs from the sections above, this list is right.
 - `plan_prices` remembers which price at Stripe belongs to which plan and allowance, so existing subscriptions keep both.
 - A month may be used for 3 hours longer than paid, because Stripe charges the next one about an hour after the month ends.
 - The three plans exist from the start with proposed prices and allowances, but are not offered until the admin switches them on.
-- A trial or plan that is almost used up can be too small for the largest requests. Work then waits, as if nothing were left.
+- A trial or plan that is almost used up can be too small for the largest requests to the best model. The next model that fits is
+  used then, also a smaller one of the same provider (`withSpareModels`), and work waits only if none does.
+- While Stripe does not answer, steps wait like those without a provider. Only a request that Stripe refuses fails.
+- `subscription.rules.ts` decides which changes at Stripe go into the activity record.
 - More files: `PausedNotice.tsx`, `integrations/stripe/stripe.ts` also cancels subscriptions of deleted accounts.

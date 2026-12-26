@@ -1,3 +1,4 @@
+import { UserFacingError } from "../../errors/user-facing-error.ts";
 import { costOf, type Price } from "../ai/cost.ts";
 
 /** One dollar in the unit that everything is counted in. */
@@ -11,6 +12,11 @@ const bytes = new TextEncoder();
 /** The most a request can cost. No provider makes more than one token of one byte, and the reply has a limit. Writing to the cache costs the most. */
 export const highestCost = (texts: (string | undefined)[], maxTokens: number, price: Price) =>
   costOf({ written: texts.reduce((sum, text) => sum + bytes.encode(text ?? "").length, EXTRA_TOKENS), input: 0, cached: 0, output: maxTokens }, price);
+
+/** What is left does not cover the most that a request to this model can cost. A cheaper model may still fit. */
+export class TooExpensive extends UserFacingError {
+  constructor() { super("What is left of your AI allowance is not enough for this. Choose a plan, or wait until your plan renews.", 409); }
+}
 
 export interface Period { id: number; kind: "trial" | "plan"; startsAt: Date; endsAt: Date | null; allowance: number; used: number }
 

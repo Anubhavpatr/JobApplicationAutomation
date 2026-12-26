@@ -39,6 +39,23 @@ export function inOrder({ settings, ownKeys, sharedKeys, models }: Known): Candi
   return settings.mayFollow ? [...chosen, ...all.filter((candidate) => !chosen.includes(candidate))] : chosen;
 }
 
+/**
+ * The same order with the other models of our keys in it. Those are only for when a better one could cost more than what is left
+ * of the allowance. Without them, a single key would offer nothing cheaper. Nothing is added if the user wants only their choice.
+ */
+export function withSpareModels(order: Candidate[], { settings, sharedKeys, models }: Omit<Known, "ownKeys">): Candidate[] {
+  if (settings.provider !== "automatic" && !settings.mayFollow) return order;
+  const spare = models.filter(({ provider, model }) => sharedKeys.includes(provider) && !settings.providersOff.includes(provider) && !order.some((known) => !known.ownKey && known.provider === provider && known.model === model))
+    .map(({ provider, model }): Candidate => ({ provider, model, ownKey: false }));
+  const place = (candidate: Candidate) => models.findIndex(({ provider, model }) => provider === candidate.provider && model === candidate.model);
+  const isChosen = ({ provider }: Candidate) => provider === settings.provider;
+  const others = order.filter((candidate) => !isChosen(candidate));
+  return [
+    ...order.filter(isChosen), ...spare.filter(isChosen), ...others.filter(({ ownKey }) => ownKey),
+    ...[...others.filter(({ ownKey }) => !ownKey), ...spare.filter((candidate) => !isChosen(candidate))].sort((a, b) => place(a) - place(b)),
+  ];
+}
+
 const MINUTE = 60_000;
 const RESTS = [1, 2, 4, 15];
 /** These do not pass within a minute, and the list of models still works while they last. */

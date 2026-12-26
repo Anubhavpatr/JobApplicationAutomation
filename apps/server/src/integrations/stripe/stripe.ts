@@ -1,6 +1,6 @@
 import Stripe from "stripe";
 import { environment } from "../../config/environment.ts";
-import { UserFacingError } from "../../errors/user-facing-error.ts";
+import { UnavailableError, UserFacingError } from "../../errors/user-facing-error.ts";
 import { callService } from "../../tracing/call-service.ts";
 import { log } from "../../tracing/logger.ts";
 
@@ -19,12 +19,17 @@ function connect(): Stripe {
   });
 }
 
+/** Trouble on the way or at Stripe, or with our key. All of that can be over or put right later, unlike a request that Stripe refuses. */
+const { StripeConnectionError, StripeAPIError, StripeRateLimitError, StripeAuthenticationError, StripePermissionError } = Stripe.errors;
+const canPass = (error: unknown) => [StripeConnectionError, StripeAPIError, StripeRateLimitError, StripeAuthenticationError, StripePermissionError].some((kind) => error instanceof kind);
+
 /** Stripe's own words can name our account, so they only go to the log. */
 const ask = <T>(operation: string, task: (stripe: Stripe) => Promise<T>): Promise<T> => {
   const stripe = connect();
   return callService({ service: "stripe", operation, timeoutMs: TIMEOUT_MS * 2 + 5_000 }, () => task(stripe)).catch((error) => {
     log.warn("Stripe did not do what was asked", { operation }, error);
-    throw new UserFacingError("The payment service did not answer. Nothing was changed. Try again in a minute.", 502);
+    if (canPass(error)) throw new UnavailableError("The payment service did not answer. Nothing was changed. Try again in a minute.");
+    throw new UserFacingError("The payment service refused this. Ask your admin to look at it.", 502);
   });
 };
 

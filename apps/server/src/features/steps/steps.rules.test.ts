@@ -1,6 +1,6 @@
 import { STEP_STATUSES } from "@jobpilot/contracts";
 import { expect, it } from "vitest";
-import { UserFacingError } from "../../errors/user-facing-error.ts";
+import { UnavailableError, UserFacingError } from "../../errors/user-facing-error.ts";
 import { AiError } from "../../integrations/ai/ai-provider.ts";
 import { ChromeError } from "../../integrations/browser/shared-chrome.ts";
 import { canBecome, decide, pauseSeconds, topicOf } from "./steps.rules.ts";
@@ -17,6 +17,7 @@ it.each([
   ["a missing key", new UserFacingError("Add a key", 409), "waiting"],
   ["a provider that refuses everything", new AiError("Limit reached", "limit"), "waiting"],
   ["no Chrome", new ChromeError("not found"), "waiting"],
+  ["a payment service that does not answer", new UnavailableError("No answer"), "waiting"],
   ["a closed job", new UserFacingError("The company closed this job."), "failed"],
   ["a page without a form", new Error("No application form was found on this page"), "failed"],
   ["a page that is too slow", new Error("page.goto: Timeout 45000ms exceeded"), "retrying"],

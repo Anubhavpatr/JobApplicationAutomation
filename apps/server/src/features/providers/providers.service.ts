@@ -1,5 +1,6 @@
 import { PROVIDER_IDS, SHARED_PROVIDER_IDS, type AdminProviders, type KeySource, type ModelEntry, type ProviderChoice, type ProviderId, type ProvidersView, type Settings, type SharedProviderId } from "@jobpilot/contracts";
 import { decrypt, encrypt } from "../../config/encryption.ts";
+import { inTransaction } from "../../database/postgres/transaction.ts";
 import { UserFacingError } from "../../errors/user-facing-error.ts";
 import { AiError, type AiProvider } from "../../integrations/ai/ai-provider.ts";
 import { aiProviders } from "../../integrations/ai/registry.ts";
@@ -12,7 +13,7 @@ import { getSystemSettings } from "../settings/system-settings.service.ts";
 import { checkAddress, fetchAnywhere, fetchOutside } from "./custom-address.ts";
 import { checkSoon } from "./provider-health.ts";
 import * as repository from "./providers.repository.ts";
-import { afterFailure, inOrder, isResting, type Candidate } from "./providers.rules.ts";
+import { afterFailure, inOrder, isResting, withSpareModels, type Candidate } from "./providers.rules.ts";
 
 const ENVIRONMENT_KEYS: Record<SharedProviderId, string> = { claude: "ANTHROPIC_API_KEY", gemini: "GEMINI_API_KEY", groq: "GROQ_API_KEY" };
 const environmentKey = (provider: SharedProviderId) => process.env[ENVIRONMENT_KEYS[provider]] || undefined;
@@ -41,6 +42,8 @@ export interface Ways {
   unpaid: boolean;
   /** The same without those that failed a moment ago. */
   available: Candidate[];
+  /** Those of `available`, with cheaper models between them for when little allowance is left. */
+  withSpare: Candidate[];
   connect(candidate: Candidate): Promise<AiProvider>;
   priceOf(candidate: Candidate): ModelEntry | undefined;
   /** Differs whenever another AI would answer. */
@@ -48,19 +51,27 @@ export interface Ways {
   fail(candidate: Candidate, error: AiError): Promise<void>;
 }
 
+/** Settings first, and the keys after them: whoever sees a new custom address then also sees that the key of the old one is gone. */
+async function readOwn(userId: number) {
+  const settings = await getSettings(userId);
+  return { settings, own: await repository.readOwnKeys(userId) };
+}
+
 /** The providers for which the user has a key of their own. */
 export async function getOwnProviders(userId: number): Promise<ProviderId[]> {
-  const [settings, own] = await Promise.all([getSettings(userId), repository.readOwnKeys(userId)]);
+  const { settings, own } = await readOwn(userId);
   return ownProviders(settings, own);
 }
 
 /** How this user's AI requests can be sent right now. `choice` replaces the choice in their settings for one request. */
 export async function getWays(userId: number, choice?: ProviderChoice): Promise<Ways> {
-  const [settings, own, shared, models, statuses, mayUseShared] = await Promise.all([getSettings(userId), repository.readOwnKeys(userId), sharedKeys(), repository.readModels(), repository.readStatuses(userId), hasAllowance(userId)]);
+  const [{ settings, own }, shared, models, statuses, mayUseShared] = await Promise.all([readOwn(userId), sharedKeys(), repository.readModels(), repository.readStatuses(userId), hasAllowance(userId)]);
   const statusOf = ({ provider, ownKey }: Pick<Candidate, "provider" | "ownKey">) => statuses.find((status) => status.provider === provider && (status.userId !== null) === ownKey);
-  const all = inOrder({ settings: withChoice(settings, choice), ownKeys: ownProviders(settings, own), sharedKeys: mayUseShared ? [...shared.keys()] : [], models });
+  const known = { settings: withChoice(settings, choice), sharedKeys: mayUseShared ? [...shared.keys()] : [], models };
+  const all = inOrder({ ...known, ownKeys: ownProviders(settings, own) });
+  const isReady = (candidate: Candidate) => !isResting(statusOf(candidate));
   return {
-    all, unpaid: !mayUseShared && shared.size > 0, available: all.filter((candidate) => !isResting(statusOf(candidate))),
+    all, unpaid: !mayUseShared && shared.size > 0, available: all.filter(isReady), withSpare: withSpareModels(all, known).filter(isReady),
     connect: ({ provider, ownKey }) => connectWith(provider, () => (ownKey ? own.has(provider) ? open(own.get(provider)!, provider) : undefined : shared.get(provider)!()), settings.customBaseUrl),
     priceOf: ({ provider, model }) => models.find((entry) => entry.provider === provider && entry.model === model),
     identityOf: ({ provider, model }) => [provider, provider === "custom" ? settings.customBaseUrl : "", model],
@@ -111,7 +122,7 @@ export const noWay = (unpaid: boolean) => new UserFacingError(unpaid ? "Your AI 
 
 /** The models a provider offers. Also serves as the connection test of an own key: it fails if the key or address is wrong. */
 export async function listModels(userId: number, provider: ProviderId): Promise<string[]> {
-  const [settings, own, shared] = await Promise.all([getSettings(userId), repository.readOwnKeys(userId), sharedKeys()]);
+  const [{ settings, own }, shared] = await Promise.all([readOwn(userId), sharedKeys()]);
   if (provider === "custom" && !settings.customBaseUrl) throw new UserFacingError("Enter the custom provider's address first.", 409);
   if (!ownProviders(settings, own).includes(provider)) {
     if (!shared.has(provider)) throw new UserFacingError(`No key is saved for ${aiProviders[provider].name}.`, 409);
@@ -121,7 +132,7 @@ export async function listModels(userId: number, provider: ProviderId): Promise<
 }
 
 export async function getProvidersView(userId: number): Promise<ProvidersView> {
-  const [settings, own, shared, models, statuses, ways] = await Promise.all([getSettings(userId), repository.readOwnKeys(userId), sharedKeys(), repository.readModels(), repository.readStatuses(userId), getWays(userId)]);
+  const [{ settings, own }, shared, models, statuses, ways] = await Promise.all([readOwn(userId), sharedKeys(), repository.readModels(), repository.readStatuses(userId), getWays(userId)]);
   const mine = ownProviders(settings, own);
   const [next] = ways.available;
   const model = settings.provider === "automatic" ? undefined : settings.models[settings.provider];
@@ -161,14 +172,21 @@ export async function chooseProvider(userId: number, choice: ProviderChoice) {
 }
 
 export async function saveOwnKey(userId: number, provider: ProviderId, key: string) {
+  if (provider === "custom" && !(await getSettings(userId)).customBaseUrl) throw new UserFacingError("Enter and save the custom provider's address first. The key is kept only for that address.", 409);
   await repository.writeOwnKey(userId, provider, encrypt(key));
   await changedOwnKey(userId, provider, "own key saved");
 }
-/** What failed at the earlier address says nothing about the new one. */
-export async function customAddressChanged(userId: number) {
-  await repository.deleteStatus("custom", userId);
-  publish({ type: "changed", what: "settings" }, userId); // so waiting work tries the new one
-  checkSoon({ provider: "custom", userId });
+/** Changing the address of the custom provider asks for no password, so its saved key is removed and never sent to another address. */
+export async function changeSettings(userId: number, settings: Settings) {
+  const moved = await inTransaction(async () => {
+    const { customBaseUrl } = await getSettings(userId);
+    await saveSettings(userId, settings);
+    if (settings.customBaseUrl === customBaseUrl) return false;
+    if (await repository.deleteOwnKey(userId, "custom")) await recordActivity("own key removed", { by: userId, detail: "custom" });
+    await repository.deleteStatus("custom", userId); // what failed at the earlier address says nothing about the new one
+    return true;
+  });
+  if (moved) checkSoon({ provider: "custom", userId });
 }
 export async function removeOwnKey(userId: number, provider: ProviderId) {
   await repository.deleteOwnKey(userId, provider);
@@ -217,7 +235,7 @@ export async function connectFor(provider: ProviderId, userId: number | null): P
     const key = (await sharedKeys()).get(provider);
     return key && connectWith(provider, key, "");
   }
-  const [settings, own] = await Promise.all([getSettings(userId), repository.readOwnKeys(userId)]);
+  const { settings, own } = await readOwn(userId);
   return ownProviders(settings, own).includes(provider) ? connectWith(provider, () => (own.has(provider) ? open(own.get(provider)!, provider) : undefined), settings.customBaseUrl) : undefined;
 }
 export const listSharedProviders = async () => [...(await sharedKeys()).keys()];

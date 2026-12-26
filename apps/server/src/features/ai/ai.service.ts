@@ -109,7 +109,9 @@ async function prepare(userId: number, choice?: ProviderChoice) {
 async function send<T>(userId: number, request: Request<T>, ways: Ways, mostMs?: number): Promise<{ data: T; candidate: Candidate }> {
   const input = checkInput(request);
   await stored.count(userId, "sent");
-  const { result, candidate } = await tryInOrder(ways.available, (way, timeoutMs) => askOne(userId, request, input, ways, way, timeoutMs), { onFailure: ways.fail, mostMs });
+  const { result, candidate } = await tryInOrder(ways.withSpare, (way, timeoutMs) => askOne(userId, request, input, ways, way, timeoutMs), {
+    onFailure: ways.fail, isSpare: (way) => !ways.available.includes(way), mostMs,
+  });
   if (candidate !== ways.all[0]) aiSwitches.inc({ from: ways.all[0].provider, to: candidate.provider });
   return { data: result, candidate };
 }

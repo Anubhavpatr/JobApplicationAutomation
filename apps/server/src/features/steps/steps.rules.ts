@@ -1,5 +1,5 @@
 import type { StepKind, StepStatus } from "@jobpilot/contracts";
-import { UserFacingError } from "../../errors/user-facing-error.ts";
+import { UnavailableError, UserFacingError } from "../../errors/user-facing-error.ts";
 import { AiError } from "../../integrations/ai/ai-provider.ts";
 import { ChromeError } from "../../integrations/browser/shared-chrome.ts";
 import type { Topic } from "../../integrations/kafka/topics.ts";
@@ -37,7 +37,7 @@ export type Decision = { to: "waiting" | "retrying"; seconds: number } | { to: "
 /** What happens to a step after an error. */
 export function decide(error: unknown, attempts: number, firstPause?: number): Decision {
   // Every other step would fail in the same way, so it waits without using up its attempts.
-  if (error instanceof ChromeError || (error instanceof AiError && error.affectsAll)) return { to: "waiting", seconds: WAIT_SECONDS };
+  if (error instanceof ChromeError || error instanceof UnavailableError || (error instanceof AiError && error.affectsAll)) return { to: "waiting", seconds: WAIT_SECONDS };
   if (error instanceof UserFacingError && error.status === SETUP_MISSING) return { to: "waiting", seconds: WAIT_SECONDS };
   if (error instanceof UserFacingError) return { to: "failed" }; // the reason is known, and stays the same. An AI reply was already asked for twice.
   if (error instanceof Error && /No application form was found/.test(error.message)) return { to: "failed" };

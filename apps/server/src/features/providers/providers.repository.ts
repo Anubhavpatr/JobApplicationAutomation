@@ -11,7 +11,8 @@ export async function writeOwnKey(userId: number, provider: ProviderId, encrypte
   await query(`insert into own_ai_keys(user_id, provider, encrypted_key) values ($1, $2, $3)
     on conflict (user_id, provider) do update set encrypted_key = excluded.encrypted_key, updated_at = now()`, [userId, provider, encryptedKey]);
 }
-export const deleteOwnKey = (userId: number, provider: ProviderId) => query("delete from own_ai_keys where user_id = $1 and provider = $2", [userId, provider]);
+/** Returns whether there was one. */
+export const deleteOwnKey = async (userId: number, provider: ProviderId) => (await query("delete from own_ai_keys where user_id = $1 and provider = $2 returning provider", [userId, provider])).length > 0;
 
 export async function readSharedKeys(): Promise<Map<SharedProviderId, string>> {
   const rows = await query<{ provider: SharedProviderId; key: string }>("select provider, encrypted_key as key from shared_ai_keys");

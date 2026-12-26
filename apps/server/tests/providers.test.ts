@@ -144,6 +144,27 @@ it("lets the admin change order and prices, and never shows a key", async () => 
   expect((await as(admin)("DELETE", "/admin/providers/keys/claude")).body.providers[0]).toMatchObject({ key: "none", state: "no key" });
 });
 
+it("never sends the key of a custom provider to another address", async () => {
+  const { body: system } = await as(admin)("GET", "/admin/system");
+  await as(admin)("PUT", "/admin/system", { ...system, allowLocalAddresses: true });
+  const saveKey = () => as(asha)("PUT", "/settings/keys/custom", { key: "own-custom", password: PASSWORD });
+  expect((await saveKey()).status).toBe(409); // it would belong to no address
+  const custom = { provider: "custom" as const, mayFollow: false, models: { custom: "local" } };
+  await settle({ ...custom, customBaseUrl: groq.url });
+  expect((await saveKey()).body.keys.custom).toBe("own");
+  await settle({ ...custom, customBaseUrl: groq.url, perCompanyLimit: 2 }); // another change keeps it
+  await ask();
+  expect(groq.received.at(-1)!.headers.authorization).toBe("Bearer own-custom");
+
+  await settle({ ...custom, customBaseUrl: gemini.url });
+  expect((await as(asha)("GET", "/settings")).body.keys.custom).toBe("none");
+  await as(asha)("GET", "/settings/models/custom");
+  await ask();
+  expect(gemini.received.length).toBeGreaterThan(1);
+  expect(JSON.stringify(gemini.received.map(({ headers }) => headers))).not.toContain("own-custom");
+  await as(admin)("PUT", "/admin/system", system);
+});
+
 it("refuses a custom address inside the own network, unless the admin allows it", async () => {
   await settle({ provider: "custom", mayFollow: false, customBaseUrl: groq.url, models: { custom: "local" } });
   await expect(ask()).rejects.toThrow(/own network/);

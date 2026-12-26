@@ -1,6 +1,6 @@
 import { SettingsSchema, type Settings } from "@jobpilot/contracts";
 import { describe, expect, it } from "vitest";
-import { afterCheck, afterFailure, inOrder, isResting, type Known } from "./providers.rules.ts";
+import { afterCheck, afterFailure, inOrder, isResting, withSpareModels, type Known } from "./providers.rules.ts";
 
 const models: Known["models"] = [{ provider: "claude", model: "big" }, { provider: "gemini", model: "middle" }, { provider: "claude", model: "small" }, { provider: "groq", model: "fast" }];
 const order = (settings: Partial<Settings>, known: Partial<Known> = {}) =>
@@ -36,6 +36,23 @@ describe("the order of providers", () => {
     expect(order({ provider: "claude", models: { claude: "unknown" } })[0]).toBe("shared claude big");
     expect(order({ provider: "claude", models: { claude: "unknown" } }, { ownKeys: ["claude"] })[0]).toBe("own claude unknown");
   });
+});
+
+describe("the models to fall back on when little allowance is left", () => {
+  const spare = (settings: Partial<Settings>, ownKeys: Known["ownKeys"] = [], sharedKeys: Known["sharedKeys"] = ["gemini", "claude"]) => {
+    const known = { settings: SettingsSchema.parse(settings), sharedKeys, models };
+    return withSpareModels(inOrder({ ...known, ownKeys }), known).map(({ provider, model, ownKey }) => `${ownKey ? "own" : "shared"} ${provider} ${model}`);
+  };
+  it("include every model of a single key", () => expect(spare({ provider: "automatic" }, [], ["claude"])).toEqual(["shared claude big", "shared claude small"]));
+  it("follow the capability of the models, after own keys", () => {
+    expect(spare({ provider: "automatic" }, ["groq"])).toEqual(["own groq fast", "shared claude big", "shared gemini middle", "shared claude small"]);
+  });
+  it("stay with the chosen provider first", () => expect(spare({ provider: "claude" })).toEqual(["shared claude big", "shared claude small", "shared gemini middle"]));
+  it("respect what the user refused", () => {
+    expect(spare({ provider: "claude", mayFollow: false })).toEqual(["shared claude big"]);
+    expect(spare({ provider: "automatic", providersOff: ["claude"] })).toEqual(["shared gemini middle"]);
+  });
+  it("are none without an allowance", () => expect(spare({ provider: "automatic" }, ["groq"], [])).toEqual(["own groq fast"]));
 });
 
 describe("rest after failures", () => {

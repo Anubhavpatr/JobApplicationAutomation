@@ -4,7 +4,7 @@ import { UserFacingError } from "../../errors/user-facing-error.ts";
 import { publish } from "../../live-updates/live-updates.ts";
 import { getSystemSettings } from "../settings/system-settings.service.ts";
 import * as repository from "./allowance.repository.ts";
-import { canPay, choosePeriod, DOLLAR, inPayingOrder, percentUsed } from "./allowance.rules.ts";
+import { canPay, choosePeriod, DOLLAR, inPayingOrder, percentUsed, TooExpensive } from "./allowance.rules.ts";
 
 /** Longer than a request can take. After that, the worker has stopped. */
 const RELEASED_AFTER_SECONDS = 10 * 60;
@@ -22,7 +22,7 @@ export const hasAllowance = async (userId: number) => (await openPeriods(userId)
 
 export interface Reservation { id: number; period: number }
 
-/** Sets aside the most a request can cost. Without that, it is not sent. The work then waits and continues later. */
+/** Sets aside the most a request can cost. Without that, it is not sent to this model. */
 export async function reserve(userId: number, amount: number): Promise<Reservation> {
   const period = await inTransaction(async () => {
     const periods = inPayingOrder(await repository.lockPeriods(userId));
@@ -31,7 +31,7 @@ export async function reserve(userId: number, amount: number): Promise<Reservati
     return typeof chosen === "number" ? { period: chosen, id: await repository.addReservation(chosen, amount, RELEASED_AFTER_SECONDS) } : chosen;
   });
   if (period === "busy") throw new UserFacingError("Other work is using what is left of your AI allowance. This continues when it is done.", 409);
-  if (period === "none") throw new UserFacingError("What is left of your AI allowance is not enough for this. Choose a plan, or wait until your plan renews.", 409);
+  if (period === "none") throw new TooExpensive();
   return period;
 }
 

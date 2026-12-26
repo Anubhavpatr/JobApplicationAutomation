@@ -13,6 +13,7 @@ import { endMonths, savePaidMonth } from "./allowance.repository.ts";
 import { DOLLAR, percentUsed, TYPICAL_APPLICATION } from "./allowance.rules.ts";
 import * as allowance from "./allowance.service.ts";
 import * as repository from "./plans.repository.ts";
+import { whatHappened } from "./subscription.rules.ts";
 
 /** Stripe takes the money about an hour after a month ends. The AI does not stop for that long. */
 const GRACE_MS = 3 * 3_600_000;
@@ -88,7 +89,9 @@ export async function syncSubscription(customer: string) {
   if (!bought) log.error("A subscription has a price that no plan has. Give the user a plan by hand", { reason: "unknown price" });
   const userId = await inTransaction(async () => {
     const user = await repository.findByCustomer(customer);
-    if (!user || !(await repository.writeSubscription(user, readAt, found, bought?.plan ?? null, next?.plan ?? null))) return undefined; // deleted, or asked again since
+    const before = user && await repository.readSubscription(user);
+    if (!before || !(await repository.writeSubscription(user, readAt, found, bought?.plan ?? null, next?.plan ?? null))) return undefined; // deleted, or asked again since
+    for (const kind of whatHappened(before, { status, plan: bought?.plan ?? null, endsAt: stopsAt })) await recordActivity(kind, { about: user, ...(bought ? { detail: `plan ${bought.plan}` } : {}) });
     if (invoice) await repository.writePayment(user, invoice);
     if (status === "active" && invoice?.paid && bought) await savePaidMonth(user, { startsAt, endsAt: stopsAt ?? new Date(endsAt.getTime() + GRACE_MS), allowance: bought.allowance });
     else if (status === "unpaid") await endMonths(user, startsAt); // nothing was paid for the month that has begun

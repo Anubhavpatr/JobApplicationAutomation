@@ -12,10 +12,7 @@ const providerOf = (request: { params: unknown }) => z.object({ provider: Provid
 export async function settingsRoutes(app: FastifyInstance) {
   app.get("/settings", (request) => viewOf(userOf(request)));
   app.put("/settings", async (request) => {
-    const [user, settings] = [userOf(request), SettingsSchema.parse(request.body)];
-    const { customBaseUrl } = await service.getSettings(user);
-    await service.saveSettings(user, settings);
-    if (settings.customBaseUrl !== customBaseUrl) await providers.customAddressChanged(user);
+    await providers.changeSettings(userOf(request), SettingsSchema.parse(request.body));
     return viewOf(userOf(request));
   });
   app.put("/settings/keys/:provider", async (request) => {

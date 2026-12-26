@@ -86,7 +86,7 @@ const WRITTEN: Record<string, string> = { documents: "Documents written by", ans
 /** The profile may have changed since. */
 function MadeFrom({ resumeSavedAt, titles, places, madeBy }: ApplicationDetail["madeFrom"] & Pick<ApplicationDetail, "madeBy">) {
   const rows = [["Resume", resumeSavedAt ? `The version you saved ${timeAgo(resumeSavedAt)}` : ""], ["Job titles", titles.join(", ")], ["Places", places.join(", ")],
-    ...madeBy.map(({ purpose, provider, model, switched }) => [WRITTEN[purpose] ?? purpose, `${PROVIDER_NAMES[provider as ProviderId]} ${model}${switched ? ", because your first choice did not answer" : ""}`])].filter(([, text]) => text);
+    ...madeBy.map(({ purpose, provider, model, switched }) => [WRITTEN[purpose] ?? purpose, `${PROVIDER_NAMES[provider as ProviderId]} ${model}${switched ? ", because your first choice could not be used" : ""}`])].filter(([, text]) => text);
   if (!rows.length) return null;
   return (
     <Panel title="Made from">
