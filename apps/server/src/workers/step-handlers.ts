@@ -7,7 +7,9 @@ import { printDocumentsStep } from "./steps/print-documents.ts";
 import { readFormStep } from "./steps/read-form.ts";
 import { readResumeStep } from "./steps/read-resume.ts";
 import { sendEmailStep } from "./steps/send-email.ts";
+import { suggestAnswersStep } from "./steps/suggest-answers.ts";
 import { suggestTitlesStep } from "./steps/suggest-titles.ts";
+import { syncSubscriptionStep } from "./steps/sync-subscription.ts";
 import { writeDocumentsStep } from "./steps/write-documents.ts";
 
 /**
@@ -24,6 +26,8 @@ export const HANDLERS: Record<StepKind, StepHandler> = {
   fill_form: fillFormStep,
   read_resume: readResumeStep,
   suggest_titles: suggestTitlesStep,
+  suggest_answers: suggestAnswersStep,
   send_email: sendEmailStep,
   delete_account_data: deleteAccountDataStep,
+  sync_subscription: syncSubscriptionStep,
 };

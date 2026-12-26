@@ -43,7 +43,7 @@ export function carefulAi(change: { other?: (request: string) => ReturnType<Para
     if (all.includes("You write a cover letter")) return { text: JSON.stringify({ letter: change.letter ?? written().letter }) };
     if (all.includes("You draft answers")) return { text: JSON.stringify({ drafts: [{ number: 1, sentences: [sentence("I built payment services in Java.")] }] }) };
     if (all.includes("numbered list of separate questions")) {
-      const questions: { number: number; question: string }[] = JSON.parse(input.slice(input.lastIndexOf("[{\"number\"")));
+      const questions: { number: number; question: string }[] = JSON.parse(input.match(/^DATA application form \w+\n(.*)$/m)![1]);
       return { text: JSON.stringify({ answers: questions.map(({ number, question }) => ({ number, answer: change.resumeAnswers?.(question) ?? { stated: false, values: [], evidence: "" } })) }) };
     }
     return { text: JSON.stringify({ same: true }) };
@@ -69,7 +69,7 @@ export async function call(method: "GET" | "PUT" | "POST" | "DELETE", url: strin
   return { status: response.statusCode, body: response.headers["content-type"]?.includes("json") ? response.json() : response.rawPayload };
 }
 export async function configure({ workers, aiSteps, ...change }: { workers?: number; aiSteps?: number } & Partial<Settings> = {}, as = user) {
-  if (workers || aiSteps) await query("insert into system_settings(value) values ($1) on conflict (id) do update set value = excluded.value", [{ workers, aiSteps }]);
+  if (workers || aiSteps) await query("insert into system_settings(value) values ($1) on conflict (id) do update set value = excluded.value", [{ workers, aiSteps, allowLocalAddresses: true }]);
   return call("PUT", "/settings", SettingsSchema.parse({ provider: "custom", customBaseUrl: ai.url, models: { custom: "fake" }, reuseAiAnswers: false, ...change }), as);
 }
 export async function addJob(form: string, { company = `Company ${form}`, place = "AU.07.2158177", description = "Java and Kubernetes", score = 50 } = {}): Promise<number> {

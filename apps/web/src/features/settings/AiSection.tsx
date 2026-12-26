@@ -1,48 +1,78 @@
-import type { ProviderId, Settings } from "@jobpilot/contracts";
-import { Button, Notice } from "@jobpilot/ui";
-import { PlugZap } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ProviderChoice, ProvidersView, Settings } from "@jobpilot/contracts";
+import { ProviderCondition } from "../../components/ProviderCondition.tsx";
 import { CONTROL, Field } from "../../components/Field.tsx";
+import { Loading } from "../../components/Loading.tsx";
 import { Panel } from "../../components/Panel.tsx";
 import { TextField } from "../../components/TextField.tsx";
-import type { ErrorOf } from "../../lib/use-form.ts";
 import { PROVIDER_NAMES } from "./provider-names.ts";
-import { useModels } from "./settings.queries.ts";
+import { useProviders } from "./settings.queries.ts";
 
-interface Props { settings: Settings; edited: boolean; errorOf: ErrorOf; onChange(part: Partial<Settings>): void; onSave(): Promise<boolean>; children: ReactNode }
+interface Props { settings: Settings; onChange(part: Partial<Settings>): void }
+type Provider = ProvidersView["providers"][number];
 
-export function AiSection({ settings, edited, errorOf, onChange, onSave, children }: Props) {
-  const { provider } = settings;
-  const models = useModels(provider);
-  const found = models.data?.models;
-
-  async function test() {
-    if (edited && !(await onSave())) return; // the backend tests what is saved
-    await models.refetch();
-  }
-
+export function AiSection(props: Props) {
+  const { data, error, refetch } = useProviders();
   return (
     <Panel title="AI provider" description="Reads your resume, and writes documents and answers from it. A change applies to the next request.">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {data ? <Choice {...props} providers={data.providers} /> : <Loading error={error} onRetry={refetch} />}
+    </Panel>
+  );
+}
+
+function Choice({ settings, onChange, providers }: Props & { providers: Provider[] }) {
+  const { provider, models, mayFollow, providersOff } = settings;
+  const chosen = providers.find(({ id }) => id === provider);
+  const usable = providers.filter(({ id, state }) => state !== "no key" || id === provider);
+  return (
+    <>
+      <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Provider">
           {(control) => (
-            <select {...control} value={provider} onChange={(e) => onChange({ provider: e.target.value as ProviderId })} className={CONTROL}>
-              {Object.entries(PROVIDER_NAMES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            <select {...control} value={provider} onChange={(e) => onChange({ provider: e.target.value as ProviderChoice["provider"] })} className={CONTROL}>
+              <option value="automatic">Automatic (best available)</option>
+              {usable.map(({ id }) => <option key={id} value={id} disabled={providersOff.includes(id)}>{PROVIDER_NAMES[id]}</option>)}
             </select>
           )}
         </Field>
-        <TextField label="Model" value={settings.models[provider] ?? ""} suggestions={found ?? []} hint="Test the connection to see the choices, or type a model name."
-          onChange={(model) => onChange({ models: { ...settings.models, [provider]: model } })} />
-        {provider === "custom" && (
-          <TextField label="Address" placeholder="http://localhost:11434/v1" value={settings.customBaseUrl} error={errorOf("customBaseUrl")} onChange={(customBaseUrl) => onChange({ customBaseUrl })} />
-        )}
+        {chosen && <Model provider={chosen} value={models[chosen.id] ?? ""} onChange={(model) => onChange({ models: { ...models, [chosen.id]: model } })} />}
       </div>
-      {children}
-      <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
-        <Button icon={PlugZap} busy={models.isFetching} onClick={() => void test()}>{edited ? "Save and test connection" : "Test connection"}</Button>
-        {!models.isFetching && (models.error ? <Notice kind="bad">{models.error.message}</Notice>
-          : found && <Notice kind="good">{`Connected. ${found.length} models are available.`}</Notice>)}
-      </div>
-    </Panel>
+      {provider !== "automatic" && (
+        <label className="flex items-center gap-2.5">
+          <input type="checkbox" checked={mayFollow} onChange={(e) => onChange({ mayFollow: e.target.checked })} className="size-4 accent-accent" />
+          If {PROVIDER_NAMES[provider]} fails, let another provider answer
+        </label>
+      )}
+      <fieldset className="grid gap-2 border-t border-line pt-4">
+        <legend className="float-left mb-1 w-full font-semibold">Who may receive your resume</legend>
+        <p className="text-sm text-muted">Nothing is ever sent to a provider that is switched off.</p>
+        <ul>
+          {providers.filter(({ id, state }) => id !== "custom" || state !== "no key").map(({ id, ownKey, state, reason, checkedAt }) => (
+            <li key={id} className="flex flex-wrap items-start justify-between gap-3 border-t border-line py-2.5">
+              <label className="flex items-center gap-2.5">
+                <input type="checkbox" checked={!providersOff.includes(id)} disabled={id === provider}
+                  onChange={(e) => onChange({ providersOff: e.target.checked ? providersOff.filter((off) => off !== id) : [...providersOff, id] })} className="size-4 accent-accent" />
+                {PROVIDER_NAMES[id]}{ownKey && id !== "custom" && <span className="text-sm text-muted">with your key</span>}
+              </label>
+              <ProviderCondition state={state} reason={reason} checkedAt={checkedAt} />
+            </li>
+          ))}
+        </ul>
+      </fieldset>
+    </>
+  );
+}
+
+/** With an own key any model can be typed. Otherwise only those on offer can be used. */
+function Model({ provider: { id, ownKey, models }, value, onChange }: { provider: Provider; value: string; onChange(model: string): void }) {
+  if (ownKey) return <TextField label="Model" value={value} suggestions={models} hint={id === "custom" ? undefined : "Leave it empty for the best one."} onChange={onChange} />;
+  return (
+    <Field label="Model">
+      {(control) => (
+        <select {...control} value={models.includes(value) ? value : ""} onChange={(e) => onChange(e.target.value)} className={CONTROL}>
+          <option value="">Best one</option>
+          {models.map((model) => <option key={model} value={model}>{model}</option>)}
+        </select>
+      )}
+    </Field>
   );
 }

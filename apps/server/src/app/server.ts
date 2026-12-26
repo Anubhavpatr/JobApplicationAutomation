@@ -11,18 +11,25 @@ import { accountsAdminRoutes } from "../features/accounts/accounts.admin-routes.
 import { ownAccountRoutes, signInRoutes } from "../features/accounts/accounts.routes.ts";
 import { activityAdminRoutes } from "../features/activity/activity.admin-routes.ts";
 import { aiRoutes } from "../features/ai/ai.routes.ts";
+import { answerHelpRoutes } from "../features/answer-help/answer-help.routes.ts";
 import { applicationsRoutes } from "../features/applications/applications.routes.ts";
 import { emailAdminRoutes } from "../features/email/email.admin-routes.ts";
 import { connectExtensionRoutes, extensionRoutes } from "../features/extension/extension.routes.ts";
 import { jobsRoutes } from "../features/jobs/jobs.routes.ts";
 import { placesRoutes } from "../features/places/places.routes.ts";
+import { paymentMessagesRoutes } from "../features/plans/payment-messages.routes.ts";
+import { plansAdminRoutes } from "../features/plans/plans.admin-routes.ts";
+import { plansRoutes } from "../features/plans/plans.routes.ts";
 import { profileRoutes } from "../features/profile/profile.routes.ts";
+import { providersAdminRoutes } from "../features/providers/providers.admin-routes.ts";
+import { providersRoutes } from "../features/providers/providers.routes.ts";
 import { searchRoutes } from "../features/search-preferences/search.routes.ts";
 import { settingsRoutes } from "../features/settings/settings.routes.ts";
 import { systemSettingsRoutes } from "../features/settings/system-settings.routes.ts";
 import { sourcesRoutes } from "../features/sources/sources.routes.ts";
 import { stepsAdminRoutes } from "../features/steps/steps.admin-routes.ts";
 import { stepsRoutes } from "../features/steps/steps.routes.ts";
+import { usageAdminRoutes } from "../features/usage/usage.admin-routes.ts";
 import { onSessionEnd, startLiveUpdates, stopLiveUpdates, subscribe } from "../live-updates/live-updates.ts";
 import { log } from "../tracing/logger.ts";
 import { guardEndpoints, inGroup, signedIn } from "./access.ts";
@@ -59,10 +66,10 @@ export async function createServer(): Promise<FastifyInstance> {
   await app.register(websocket, { options: { handleProtocols: () => PROTOCOL } });
   guardEndpoints(app, await prepareRateLimits(app));
   await app.register(async (api) => {
-    await api.register(inGroup("public", async (open) => { open.get("/health", checkHealth); }, signInRoutes, connectExtensionRoutes));
+    await api.register(inGroup("public", async (open) => { open.get("/health", checkHealth); }, signInRoutes, connectExtensionRoutes, paymentMessagesRoutes));
     await api.register(inGroup("account", ownAccountRoutes, liveUpdateRoutes));
-    await api.register(inGroup("user", settingsRoutes, aiRoutes, profileRoutes, placesRoutes, searchRoutes, sourcesRoutes, jobsRoutes, applicationsRoutes, stepsRoutes, extensionRoutes));
-    await api.register(inGroup("admin", accountsAdminRoutes, emailAdminRoutes, activityAdminRoutes, systemSettingsRoutes, stepsAdminRoutes), { prefix: "/admin" });
+    await api.register(inGroup("user", settingsRoutes, providersRoutes, aiRoutes, profileRoutes, placesRoutes, searchRoutes, sourcesRoutes, jobsRoutes, applicationsRoutes, stepsRoutes, extensionRoutes, answerHelpRoutes, plansRoutes));
+    await api.register(inGroup("admin", accountsAdminRoutes, emailAdminRoutes, activityAdminRoutes, systemSettingsRoutes, stepsAdminRoutes, plansAdminRoutes, providersAdminRoutes, usageAdminRoutes), { prefix: "/admin" });
   }, { prefix: "/api" });
 
   // The files of the dashboard and the admin area contain no data, so everyone may load them. The data behind them is guarded above.

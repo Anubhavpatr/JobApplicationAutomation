@@ -6,6 +6,7 @@ import { AnswerInput } from "../../components/AnswerInput.tsx";
 import { IconButton } from "../../components/IconButton.tsx";
 import { Panel } from "../../components/Panel.tsx";
 import { getDraft, setDraft, useDraft } from "../../lib/drafts.ts";
+import { AnswerHelp } from "../answer-help/AnswerHelp.tsx";
 import { useEditAnswer } from "./applications.queries.ts";
 import { ANSWER_LABELS } from "./states.ts";
 
@@ -46,16 +47,18 @@ function AnswerRow({ application, answer: { key, values, source, evidence }, fie
   );
 }
 
-function EditAnswer({ application: { id, updatedAt }, field, values, onDone }: { application: ApplicationDetail; field: FormField; values: string[]; onDone(): void }) {
+function EditAnswer({ application: { id, updatedAt, noHelpFor }, field, values, onDone }: { application: ApplicationDetail; field: FormField; values: string[]; onDone(): void }) {
   const name = draftName(id, field.key);
   const edited = useDraft<string[]>(name) ?? values;
   const edit = useEditAnswer(id);
+  const helpAllowed = !noHelpFor.includes(field.key);
   const close = () => { setDraft(name, undefined); onDone(); };
   const given = edited.map((value) => value.trim()).filter(Boolean);
   return (
     <form className="grid gap-3 rounded-md bg-page p-4" onSubmit={(event) => { event.preventDefault(); edit.mutate({ key: field.key, values: given, updatedAt }, { onSuccess: close }); }}>
       <AnswerInput text={field.label} field={field} values={edited} onChange={(next) => setDraft(name, next)} />
       <p className="text-sm text-muted">For this application only. The form is filled in again and comes back to review.</p>
+      {helpAllowed && <AnswerHelp about={{ application: id, key: field.key }} typed={edited} onUse={(next) => setDraft(name, next)} />}
       {edit.error && <Notice kind="bad">{edit.error.message}</Notice>}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" primary icon={Save} busy={edit.isPending} disabled={field.required && !given.length}>Save change</Button>

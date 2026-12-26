@@ -20,6 +20,12 @@ export const stepSeconds = new Histogram({
   buckets: [0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300],
 });
 export const aiAnswers = new Counter({ name: "jobpilot_ai_answers_total", help: "AI answers, from the provider or used again", labelNames: ["source"] as const, registers });
+export const aiRequests = new Counter({ name: "jobpilot_ai_requests_total", help: "Requests to AI providers", labelNames: ["provider", "purpose", "outcome"] as const, registers });
+export const aiCost = new Counter({ name: "jobpilot_ai_cost_dollars_total", help: "What AI requests cost, in US dollars", labelNames: ["provider", "key"] as const, registers });
+export const aiSwitches = new Counter({ name: "jobpilot_ai_switches_total", help: "Requests answered by another provider than the first choice", labelNames: ["from", "to"] as const, registers });
+export const providerWorks = new Gauge({ name: "jobpilot_ai_provider_works", help: "Whether a provider answers with the shared key", labelNames: ["provider"] as const, registers });
+export const paymentCount = new Counter({ name: "jobpilot_payment_messages_total", help: "Messages from Stripe, by what became of them", labelNames: ["outcome"] as const, registers });
+export const planUsers = new Gauge({ name: "jobpilot_plan_users", help: "Users per plan, and those on the free trial", labelNames: ["plan"] as const, registers });
 export const activityCount = new Counter({ name: "jobpilot_activity_total", help: "What the activity record holds, by kind", labelNames: ["kind"] as const, registers });
 export const limitCount = new Counter({ name: "jobpilot_limits_total", help: "Requests refused because there were too many", labelNames: ["limit"] as const, registers });
 export const waitingWork = new Gauge({ name: "jobpilot_applications", help: "Applications by state", labelNames: ["state"] as const, registers });

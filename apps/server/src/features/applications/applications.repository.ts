@@ -150,11 +150,13 @@ export async function findByPage(userId: number, url: string, job?: JobPage): Pr
   return row && toText(row);
 }
 
-export async function readApplication(userId: number, id: number): Promise<ApplicationDetail | undefined> {
-  const [row] = await query<ApplicationDetail>(`select ${COLUMNS}, j.url, j.form_url as "formUrl", j.id::int as "jobId", coalesce(own.missing_skills, '{}') as "missingSkills", a.resume_notes as "resumeNotes", a.cover_letter as "coverLetter", a.send_letter as "sendLetter",
+export async function readApplication(userId: number, id: number): Promise<Omit<ApplicationDetail, "noHelpFor"> | undefined> {
+  const [row] = await query<Omit<ApplicationDetail, "noHelpFor">>(`select ${COLUMNS}, j.url, j.form_url as "formUrl", j.id::int as "jobId", coalesce(own.missing_skills, '{}') as "missingSkills", a.resume_notes as "resumeNotes", a.cover_letter as "coverLetter", a.send_letter as "sendLetter",
     a.letter_problems as "letterProblems", a.fields, a.answers, a.form_problems as "formProblems", a.documents_for is not null and a.documents_printed as "hasDocuments", a.has_screenshot as "hasScreenshot",
     jsonb_build_object('resumeSavedAt', (select created_at from resume_versions where id = a.resume_version_id), 'titles', coalesce(a.search_used -> 'titles', '[]'),
       'places', coalesce((select jsonb_agg(place ->> 'label') from jsonb_array_elements(a.search_used -> 'places') place), '[]')) as "madeFrom",
+    (select coalesce(jsonb_agg(made), '[]') from (select distinct on (purpose) purpose, provider, model, switched from ai_use where application_id = a.id and outcome = 'ok' and purpose <> 'same question' order by purpose, id desc) made) as "madeBy",
+    (select coalesce(jsonb_agg(distinct what), '[]') from ai_use, unnest(suspicious) what where application_id = a.id) as suspicious,
     (select coalesce(jsonb_agg(jsonb_build_object('at', at, 'message', message) order by id desc), '[]') from application_events where application_id = a.id) as events ${FROM} where a.user_id = $2 and a.id = $1`, [id, userId]);
   return row && toText(row);
 }

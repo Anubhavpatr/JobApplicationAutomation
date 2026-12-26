@@ -32,7 +32,7 @@ const fresh = (id: number, kind?: "extension") => async () => ({ authorization: 
 
 it("knows every endpoint, and only a few are public", () => {
   expect(endpoints().length).toBeGreaterThan(50);
-  expect(endpoints().filter(({ access, method }) => access === "public" && method !== "HEAD").map(name).sort()).toEqual(["GET /api/health", "POST /api/email/confirm", "POST /api/extension/connect", "POST /api/password/link", "POST /api/password/set", "POST /api/sign-in"]);
+  expect(endpoints().filter(({ access, method }) => access === "public" && method !== "HEAD").map(name).sort()).toEqual(["GET /api/health", "POST /api/email/confirm", "POST /api/extension/connect", "POST /api/password/link", "POST /api/password/set", "POST /api/payment-messages", "POST /api/sign-in"]);
   for (const { url, access } of endpoints()) expect(access === "admin", url).toBe(url.startsWith("/api/admin/"));
 });
 

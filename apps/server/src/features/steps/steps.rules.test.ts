@@ -15,12 +15,12 @@ it("allows exactly the changes of status in the specification", () => {
 
 it.each([
   ["a missing key", new UserFacingError("Add a key", 409), "waiting"],
-  ["a provider that refuses everything", new AiError("Limit reached", true), "waiting"],
+  ["a provider that refuses everything", new AiError("Limit reached", "limit"), "waiting"],
   ["no Chrome", new ChromeError("not found"), "waiting"],
   ["a closed job", new UserFacingError("The company closed this job."), "failed"],
   ["a page without a form", new Error("No application form was found on this page"), "failed"],
   ["a page that is too slow", new Error("page.goto: Timeout 45000ms exceeded"), "retrying"],
-  ["an unusable reply", new AiError("Unusable"), "retrying"],
+  ["a reply that was unusable twice", new AiError("Unusable", "reply"), "failed"],
   ["something unknown", "text", "retrying"],
 ])("after %s, the step is %s", (_, error, to) => { expect(decide(error, 1).to).toBe(to); });
 
@@ -28,7 +28,7 @@ it("tries again with growing pauses, and gives up after the fifth attempt", () =
   expect([1, 2, 3, 4].map((attempts) => pauseSeconds(attempts))).toEqual([5, 15, 45, 135]);
   expect(decide(new Error("x"), 4).to).toBe("retrying");
   expect(decide(new Error("x"), 5).to).toBe("failed");
-  expect(decide(new AiError("Limit reached", true), 50).to).toBe("waiting"); // not the step's fault
+  expect(decide(new AiError("Limit reached", "limit"), 50).to).toBe("waiting"); // not the step's fault
 });
 
 it("puts only AI work that a user is watching ahead", () => {

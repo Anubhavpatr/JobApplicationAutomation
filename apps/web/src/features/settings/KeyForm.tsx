@@ -7,7 +7,7 @@ import { TextField } from "../../components/TextField.tsx";
 import { PROVIDER_NAMES } from "./provider-names.ts";
 import { useRemoveKey, useSaveKey } from "./settings.queries.ts";
 
-const STATUS: Record<KeySource, string> = { own: "Your key is saved.", shared: "You can use the shared key of this system, so your own is optional.", none: "No key saved." };
+const STATUS: Record<KeySource, string> = { own: "Your key is saved.", shared: "You do not need one: JobPilot can use this provider for you.", none: "No key saved." };
 
 /** Kept out of the shared draft on purpose: a typed key should not outlive this form. */
 export function KeyForm({ provider, source }: { provider: ProviderId; source: KeySource }) {

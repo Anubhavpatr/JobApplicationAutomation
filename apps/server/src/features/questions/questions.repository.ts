@@ -5,6 +5,8 @@ import { inTransaction } from "../../database/postgres/transaction.ts";
 export interface NewQuestion {
   wording: string; scope: string; appliesTo: string; text: string; help: string; kind: FieldKind; options: string[]; multiple: boolean; maxLength: number; suggestion: string;
 }
+/** `jobId` is one job that asks it, if the answer is about that company. */
+export interface StoredQuestion extends Omit<Question, "helpAllowed"> { maxLength: number; jobId: number | null }
 export interface SavedAnswer { id: number; text: string; answer: string[] }
 
 /** Newest first, since the same question can be answered separately for different options. */
@@ -28,8 +30,9 @@ export async function linkQuestions(userId: number, applicationId: number, quest
   });
 }
 
-export const listQuestions = (userId: number, id: number | null = null) => query<Question & { maxLength: number }>(`select q.id::int, q.text, q.help, q.kind, q.options, q.multiple, q.max_length as "maxLength", q.applies_to as "appliesTo", q.suggestion, q.answer,
-    (select count(*)::int from application_questions link join applications a on a.id = link.application_id where link.question_id = q.id and a.state = 'needs_answers') as waiting
+export const listQuestions = (userId: number, id: number | null = null) => query<StoredQuestion>(`select q.id::int, q.text, q.help, q.kind, q.options, q.multiple, q.max_length as "maxLength", q.applies_to as "appliesTo", q.suggestion, q.answer,
+    (select count(*)::int from application_questions link join applications a on a.id = link.application_id where link.question_id = q.id and a.state = 'needs_answers') as waiting,
+    case when q.scope like 'company:%' then (select a.job_id::int from application_questions link join applications a on a.id = link.application_id where link.question_id = q.id order by a.id desc limit 1) end as "jobId"
   from questions q where q.user_id = $2 and ($1::bigint is null or q.id = $1) order by waiting desc, coalesce(q.answered_at, q.created_at) desc, q.id`, [id, userId]);
 
 export async function writeAnswer(userId: number, id: number, answer: string[]): Promise<{ wording: string; scope: string } | undefined> {

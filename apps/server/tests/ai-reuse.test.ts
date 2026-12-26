@@ -42,11 +42,11 @@ const reuse = async (method: "GET" | "DELETE" = "GET", { headers } = user) => (a
 const City = z.object({ city: z.string() });
 const pune = { text: '{"city":"Pune"}' };
 const goa = { text: '{"city":"Goa"}' };
-const ask = (change: Partial<Parameters<typeof askAi<{ city: string }>>[1]> = {}, by = user) => askAi(by.id, { schema: City, system: "Find the city", input: "I live in Pune", ...change });
+const ask = (change: Partial<Parameters<typeof askAi<{ city: string }>>[1]> = {}, by = user) => askAi(by.id, { purpose: "titles", schema: City, instructions: "Find the city", material: null, untrusted: { text: "I live in Pune" }, ...change });
 
 const Reply = z.object({ answer: z.string() });
-const each = (questions: (string | { question: string; details: string })[], context = "resume v1", by = user) =>
-  askAiEach(by.id, { schema: Reply, system: "Answer from the resume", context, questions: questions.map((item) => (typeof item === "string" ? { question: item } : item)) });
+const each = (questions: (string | { question: string; details: string })[], material = "resume v1", by = user) =>
+  askAiEach(by.id, { purpose: "answers", schema: Reply, instructions: "Answer from the resume", material, questions: questions.map((item) => (typeof item === "string" ? { question: item } : item)) });
 const replyEach = (...answers: string[]) => ({ text: JSON.stringify({ answers: answers.map((answer, index) => ({ number: index + 1, answer: { answer } })) }) });
 
 it("does not send an identical request twice", async () => {
@@ -60,9 +60,9 @@ it("does not send an identical request twice", async () => {
 it("sends a request again when anything about it differs", async () => {
   ai.replyWith(...Array(6).fill(pune));
   await ask();
-  await ask({ input: "I live in Goa" });
-  await ask({ system: "Name the city" });
-  await ask({ context: "More material" });
+  await ask({ untrusted: { text: "I live in Goa" } });
+  await ask({ instructions: "Name the city" });
+  await ask({ material: "More material" });
   await ask({ schema: z.object({ city: z.string(), country: z.string().optional() }) });
   await choose({ models: { custom: "other-model" } });
   await ask();

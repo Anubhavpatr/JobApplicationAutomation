@@ -1,5 +1,5 @@
 import { useLiveUpdates } from "@jobpilot/ui";
-import { BriefcaseBusiness, Building2, CircleHelp, Eye, FileCheck2, ListChecks, Settings, UserRound, WifiOff, type LucideIcon } from "lucide-react";
+import { BriefcaseBusiness, Building2, CircleHelp, CreditCard, Eye, FileCheck2, ListChecks, Settings, UserRound, WifiOff, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ComponentType } from "react";
 import { AccountMenu } from "../components/AccountMenu.tsx";
 import { AccountGate } from "../features/account/AccountGate.tsx";
@@ -7,6 +7,8 @@ import { ApplicationsPage } from "../features/applications/ApplicationsPage.tsx"
 import { useWork } from "../features/applications/applications.queries.ts";
 import { ReviewPage } from "../features/applications/ReviewPage.tsx";
 import { JobsPage } from "../features/jobs/JobsPage.tsx";
+import { PausedNotice } from "../features/plans/PausedNotice.tsx";
+import { PlansPage } from "../features/plans/PlansPage.tsx";
 import { ProfilePage } from "../features/profile/ProfilePage.tsx";
 import { useQuestions } from "../features/questions/questions.queries.ts";
 import { QuestionsPage } from "../features/questions/QuestionsPage.tsx";
@@ -14,6 +16,7 @@ import { SettingsPage } from "../features/settings/SettingsPage.tsx";
 import { SourcesPage } from "../features/sources/SourcesPage.tsx";
 import { forgetAccount } from "../lib/api.ts";
 import { useUnsavedWarning } from "../lib/use-form.ts";
+import { ModelSwitch } from "./ModelSwitch.tsx";
 
 const PAGES: Record<string, { title: string; Icon: LucideIcon; Page: ComponentType<{ id?: string }> }> = {
   jobs: { title: "Jobs", Icon: ListChecks, Page: JobsPage },
@@ -23,6 +26,7 @@ const PAGES: Record<string, { title: string; Icon: LucideIcon; Page: ComponentTy
   profile: { title: "Profile", Icon: UserRound, Page: ProfilePage },
   sources: { title: "Sources", Icon: Building2, Page: SourcesPage },
   settings: { title: "Settings", Icon: Settings, Page: SettingsPage },
+  plan: { title: "Plan", Icon: CreditCard, Page: PlansPage },
 };
 
 /** Addresses look like #/applications or #/applications/12. */
@@ -59,6 +63,7 @@ function Dashboard({ name: userName }: { name: string }) {
             </a>
           ))}
         </nav>
+        <ModelSwitch />
         <AccountMenu name={userName} />
       </header>
       {!connected && (
@@ -66,6 +71,7 @@ function Dashboard({ name: userName }: { name: string }) {
           <WifiOff aria-hidden className="size-4 shrink-0" />Not connected to the backend. Trying again…
         </p>
       )}
+      <PausedNotice />
       <main className="mx-auto max-w-4xl px-4 pt-7 pb-16 sm:px-6"><Page id={id} /></main>
     </>
   );

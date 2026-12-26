@@ -18,9 +18,9 @@ export const canBecome = (from: StepStatus, to: StepStatus) => NEXT[from].includ
 
 const TOPIC: Record<StepKind, Topic> = {
   read_form: "forms", print_documents: "forms", fill_form: "forms",
-  write_documents: "ai-requests", choose_answers: "ai-requests", suggest_titles: "ai-requests",
+  write_documents: "ai-requests", choose_answers: "ai-requests", suggest_titles: "ai-requests", suggest_answers: "ai-requests",
   read_resume: "ai-priority",
-  send_email: "background", delete_account_data: "background",
+  send_email: "background", delete_account_data: "background", sync_subscription: "background",
 };
 /** `urgent` marks work that a user is watching. It has places of its own, so bulk work cannot hold it up. */
 export const topicOf = (kind: StepKind, urgent = false): Topic => (urgent && TOPIC[kind] === "ai-requests" ? "ai-priority" : TOPIC[kind]);
@@ -39,7 +39,7 @@ export function decide(error: unknown, attempts: number, firstPause?: number): D
   // Every other step would fail in the same way, so it waits without using up its attempts.
   if (error instanceof ChromeError || (error instanceof AiError && error.affectsAll)) return { to: "waiting", seconds: WAIT_SECONDS };
   if (error instanceof UserFacingError && error.status === SETUP_MISSING) return { to: "waiting", seconds: WAIT_SECONDS };
-  if (error instanceof UserFacingError && !(error instanceof AiError)) return { to: "failed" }; // the reason is known, and stays the same
+  if (error instanceof UserFacingError) return { to: "failed" }; // the reason is known, and stays the same. An AI reply was already asked for twice.
   if (error instanceof Error && /No application form was found/.test(error.message)) return { to: "failed" };
   return attempts >= MOST_ATTEMPTS ? { to: "failed" } : { to: "retrying", seconds: pauseSeconds(attempts, firstPause) };
 }

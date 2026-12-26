@@ -49,6 +49,8 @@ export const environment = {
     host: process.env.SMTP_HOST || "", port: Number(process.env.SMTP_PORT || 587), connection: process.env.SMTP_CONNECTION || "standard",
     sender: process.env.SMTP_SENDER || "", username: process.env.SMTP_USERNAME || "", password: process.env.SMTP_PASSWORD || "",
   },
+  /** For paid plans (PLAN-3). Without both, nobody can pay. Only tests give another address. */
+  stripe: { key: process.env.STRIPE_SECRET_KEY || "", webhookSecret: process.env.STRIPE_WEBHOOK_SECRET || "", address: process.env.STRIPE_ADDRESS || "" },
   /** Requests a minute (SEC-4): of all visitors at one address, of one account, and those of one account that use the AI. */
   limits: {
     visitorsPerMinute: Number(process.env.VISITORS_PER_MINUTE || 60), usersPerMinute: Number(process.env.USERS_PER_MINUTE || 300), aiPerMinute: Number(process.env.AI_PER_MINUTE || 20),

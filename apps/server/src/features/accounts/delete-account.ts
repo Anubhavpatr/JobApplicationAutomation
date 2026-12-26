@@ -3,10 +3,12 @@ import path from "node:path";
 import { inTransaction } from "../../database/postgres/transaction.ts";
 import { deleteQuestionVectors } from "../../database/qdrant/saved-questions.ts";
 import { UserFacingError } from "../../errors/user-facing-error.ts";
+import { cancelSubscriptions } from "../../integrations/stripe/stripe.ts";
 import { recordActivity } from "../activity/activity.service.ts";
 import { clear } from "../ai/stored-answers.ts";
 import { listForDeletion } from "../applications/applications.service.ts";
 import { documentPath } from "../documents/documents.service.ts";
+import { readCustomer } from "../plans/plans.service.ts";
 import { addSteps, holdWork } from "../steps/steps.service.ts";
 import * as repository from "./accounts.repository.ts";
 import { isLastAdmin } from "./accounts.rules.ts";
@@ -25,17 +27,19 @@ export async function deleteAccount(by: number, id: number) {
     if (isLastAdmin(account, otherAdmins)) throw new UserFacingError("This is the last admin account that works, so it cannot be deleted.", 409);
     const { applications, sending } = await listForDeletion(id);
     if (sending) throw new UserFacingError("One of the applications is being sent right now. Try again in a minute.", 409);
+    const customer = await readCustomer(id);
     await recordActivity("account deleted", { by, detail: `number ${id}` });
     await endSessions(id);
     await repository.deleteAccount(id);
-    const input = { account: id, applications };
+    const input = { account: id, applications, customer };
     await addSteps([{ kind: "delete_account_data", userId: null, input }, { kind: "delete_account_data", userId: null, input, delaySeconds: AGAIN_AFTER_SECONDS }]);
   });
 }
 
-/** Files, vectors and stored AI answers. Doing it twice changes nothing. */
-export async function deleteStoredData(account: number, applications: number[]) {
+/** Files, vectors, stored AI answers and a paid subscription. Doing it twice changes nothing. */
+export async function deleteStoredData(account: number, applications: number[], customer: string | null) {
   for (const id of applications) await rm(path.dirname(documentPath(id, "resume")), { recursive: true, force: true });
   await deleteQuestionVectors(account);
   await clear(account);
+  if (customer) await cancelSubscriptions(customer);
 }

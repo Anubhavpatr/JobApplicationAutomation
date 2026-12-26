@@ -4,7 +4,7 @@ import { log } from "./logger.ts";
 import { callSeconds, type Outcome } from "./metrics.ts";
 
 interface Call { service: string; operation: string; timeoutMs?: number }
-interface HttpCall extends Call { /** Tells the other side the tracing number, so that it can be asked about it. Not for sites that only publish pages. */ passTrace?: boolean }
+interface HttpCall extends Call { /** Tells the other side the tracing number, so that it can be asked about it. Not for sites that only publish pages. */ passTrace?: boolean; /** Sends it, instead of the usual fetch. */ through?: typeof fetch }
 
 const isTimeout = (error: unknown) => error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
 
@@ -22,7 +22,7 @@ export async function callService<T>({ service, operation, timeoutMs = 30_000 }:
     log.debug("Called another service", { service, operation, status: outcome, durationMs: Math.round(milliseconds) }, error);
   };
   try {
-    const result = await task(AbortSignal.timeout(timeoutMs));
+    const result = await task(AbortSignal.timeout(Math.ceil(timeoutMs)));
     done(result instanceof Response && !result.ok ? (result.status >= 500 ? "failed" : "refused") : "ok");
     return result;
   } catch (error) {
@@ -32,9 +32,9 @@ export async function callService<T>({ service, operation, timeoutMs = 30_000 }:
 }
 
 /** The same for plain HTTP. The time limit also covers reading the reply. */
-export const fetchFrom = ({ passTrace, ...call }: HttpCall, url: string | URL, init: RequestInit = {}): Promise<Response> => callService(call, (signal) => {
+export const fetchFrom = ({ passTrace, through = fetch, ...call }: HttpCall, url: string | URL, init: RequestInit = {}): Promise<Response> => callService(call, (signal) => {
   const headers = new Headers(init.headers);
   const { trace } = currentContext();
   if (passTrace && trace) headers.set("x-request-id", trace);
-  return fetch(url, { ...init, headers, signal });
+  return through(url, { ...init, headers, signal });
 });

@@ -7,9 +7,11 @@ import { findCandidates, getCandidates } from "../jobs/jobs.service.ts";
 import { getMasterResume } from "../profile/profile.service.ts";
 import { getPreferences } from "../search-preferences/search.service.ts";
 import { oldestWaitingSeconds, waitingWork } from "../../tracing/metrics.ts";
+import { mayHelp } from "../answering/answering.rules.ts";
 import { deleteAnswer, saveAnswer } from "../questions/questions.service.ts";
 import type { Sent } from "../submission/submission.rules.ts";
-import { getSelectedAi, getSettings } from "../settings/settings.service.ts";
+import { requireAi } from "../providers/providers.service.ts";
+import { getSettings } from "../settings/settings.service.ts";
 import { isKafkaReachable } from "../../integrations/kafka/kafka.ts";
 import { getWaitingReason, readFailedStep, restartStep } from "../steps/steps.service.ts";
 import { releaseAnswered, startPreparing } from "./preparing.service.ts";
@@ -21,7 +23,7 @@ const changed = (userId: number) => publish({ type: "changed", what: "applicatio
 /** Queues the chosen jobs, or the best ones, up to the limit for each company. */
 export async function queueJobs(userId: number, input: QueueInput): Promise<QueueResult> {
   if (!(await getMasterResume(userId))) throw new UserFacingError("Save your resume in Profile first.", 409);
-  await getSelectedAi(userId); // explains a missing key or model now, instead of failing every application later
+  await requireAi(userId); // explains a missing key or model now, instead of failing every application later
   const byChoice = "jobIds" in input;
   const jobs = byChoice ? await getCandidates(userId, input.jobIds) : await findCandidates(userId, input.minScore);
   const { perCompanyLimit } = await getSettings(userId);
@@ -45,7 +47,7 @@ export const findApplicationByPage = (userId: number, url: string, job?: JobPage
 export async function getApplication(userId: number, id: number): Promise<ApplicationDetail> {
   const application = await repository.readApplication(userId, id);
   if (!application) throw new UserFacingError("This application does not exist.", 404);
-  return application;
+  return { ...application, noHelpFor: application.fields.filter((field) => !mayHelp(field)).map(({ key }) => key) };
 }
 
 /** The version of the resume it was made from. */

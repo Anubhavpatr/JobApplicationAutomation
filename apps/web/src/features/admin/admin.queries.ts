@@ -1,4 +1,4 @@
-import { AccountListSchema, ActivityListSchema, type ActivityKind, DoneSchema, EmailViewSchema, FailedStepListSchema, GivenAccessSchema, SystemSettingsSchema, type AccessWay, type EmailSettings, type NewAccount, type SystemSettings } from "@jobpilot/contracts";
+import { AccountListSchema, ActivityListSchema, AdminPlansSchema, AdminProvidersSchema, type ActivityKind, DoneSchema, EmailViewSchema, FailedStepListSchema, GivenAccessSchema, SystemSettingsSchema, UsageSchema, type AccessWay, type AdminProviders, type PlanInput, type EmailSettings, type ModelEntry, type NewAccount, type SharedProviderId, type SystemSettings } from "@jobpilot/contracts";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
 import { api } from "../../lib/api.ts";
@@ -44,6 +44,18 @@ export function useSaveEmail() {
 }
 export const useTestEmail = () => useMutation({ mutationFn: (to: string) => api("/admin/email/test", DoneSchema, { method: "POST", body: { to } }) });
 
+const PROVIDERS = ["providers", "admin"]; // the backend announces changes of providers
+export const useAdminProviders = () => useQuery({ queryKey: PROVIDERS, queryFn: () => api("/admin/providers", AdminProvidersSchema) });
+function useProvidersChange<Input>(mutationFn: (input: Input) => Promise<AdminProviders>) {
+  const queries = useQueryClient();
+  return useMutation({ mutationFn, onSuccess: (view) => queries.setQueryData(PROVIDERS, view) });
+}
+/** Saves the key, or removes it if there is nothing to save. */
+export const useSharedKey = (provider: SharedProviderId) => useProvidersChange((body: { key: string; password: string } | null) => api(`/admin/providers/keys/${provider}`, AdminProvidersSchema, body ? { method: "PUT", body } : { method: "DELETE" }));
+export const useSaveModels = () => useProvidersChange((models: ModelEntry[]) => api("/admin/models", AdminProvidersSchema, { method: "PUT", body: { models } }));
+
+export const useUsage = (days: number) => useQuery({ queryKey: ["usage", days], queryFn: () => api(`/admin/usage?days=${days}`, UsageSchema), placeholderData: keepPreviousData, refetchOnWindowFocus: "always" });
+
 export const useActivity = (page: number, kind: ActivityKind | "") => useQuery({
   queryKey: ["activity", page, kind], queryFn: () => api(`/admin/activity?${new URLSearchParams({ page: String(page), ...(kind ? { kind } : {}) })}`, ActivityListSchema),
   placeholderData: keepPreviousData, refetchOnWindowFocus: "always",
@@ -55,3 +67,12 @@ export function useSaveSystemSettings() {
   const queries = useQueryClient();
   return useMutation({ mutationFn: (body: SystemSettings) => api("/admin/system", SystemSettingsSchema, { method: "PUT", body }), onSuccess: (saved) => queries.setQueryData(SYSTEM, saved) });
 }
+
+const PLANS = ["plan", "admin"];
+export const useAdminPlans = () => useQuery({ queryKey: PLANS, queryFn: () => api("/admin/plans", AdminPlansSchema) });
+function usePlansChange<Input>(path: (input: Input) => string, body: (input: Input) => object) {
+  const queries = useQueryClient();
+  return useMutation({ mutationFn: (input: Input) => api(path(input), AdminPlansSchema, { method: "PUT", body: body(input) }), onSuccess: (view) => queries.setQueryData(PLANS, view) });
+}
+export const useSavePlan = () => usePlansChange(({ id }: PlanInput & { id: number }) => `/admin/plans/${id}`, ({ id: _, ...plan }) => plan);
+export const useGivePlan = () => usePlansChange(({ id }: { id: number; plan: number | null }) => `/admin/users/${id}/plan`, ({ plan }) => ({ plan }));

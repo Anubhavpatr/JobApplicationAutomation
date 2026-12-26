@@ -1,5 +1,5 @@
 import { useLiveUpdates } from "@jobpilot/ui";
-import { BriefcaseBusiness, History, Mail, Server, UserRound, Users, type LucideIcon } from "lucide-react";
+import { BriefcaseBusiness, CreditCard, ChartNoAxesColumn, History, Mail, Server, Sparkles, UserRound, Users, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ComponentType } from "react";
 import { AccountMenu } from "../../components/AccountMenu.tsx";
 import { forgetAccount } from "../../lib/api.ts";
@@ -7,11 +7,17 @@ import { AccountGate } from "../account/AccountGate.tsx";
 import { AccountSection } from "../account/AccountSection.tsx";
 import { ActivityPage } from "./ActivityPage.tsx";
 import { EmailPage } from "./EmailPage.tsx";
+import { ProvidersPage } from "./ProvidersPage.tsx";
+import { PlansPage } from "./PlansPage.tsx";
 import { SystemPage } from "./SystemPage.tsx";
+import { UsagePage } from "./UsagePage.tsx";
 import { UsersPage } from "./UsersPage.tsx";
 
 const PAGES: Record<string, { title: string; Icon: LucideIcon; Page: ComponentType }> = {
   users: { title: "Users", Icon: Users, Page: UsersPage },
+  providers: { title: "AI providers", Icon: Sparkles, Page: ProvidersPage },
+  usage: { title: "Usage", Icon: ChartNoAxesColumn, Page: UsagePage },
+  plans: { title: "Plans", Icon: CreditCard, Page: PlansPage },
   email: { title: "Email", Icon: Mail, Page: EmailPage },
   activity: { title: "Activity", Icon: History, Page: ActivityPage },
   system: { title: "System", Icon: Server, Page: SystemPage },
@@ -46,7 +52,7 @@ function Area({ name }: { name: string }) {
             </a>
           ))}
         </nav>
-        <AccountMenu name={name} />
+        <div className="ml-auto"><AccountMenu name={name} /></div>
       </header>
       <main className="mx-auto max-w-4xl px-4 pt-7 pb-16 sm:px-6"><Page /></main>
     </>

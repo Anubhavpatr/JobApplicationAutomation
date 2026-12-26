@@ -4,6 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { userOf } from "../../app/access.ts";
 import { UserFacingError } from "../../errors/user-facing-error.ts";
+import { forgetVersions } from "../answer-help/answer-help.service.ts";
 import { DOCUMENT_FILES, documentPath } from "../documents/documents.service.ts";
 import { listQuestions } from "../questions/questions.service.ts";
 import * as service from "./applications.service.ts";
@@ -28,7 +29,12 @@ export async function applicationsRoutes(app: FastifyInstance) {
   app.post("/applications/:id/retry", async (request) => { await service.retry(userOf(request), idOf(request)); return service.getApplication(userOf(request), idOf(request)); });
   app.post("/applications/:id/skip", async (request) => { await service.skip(userOf(request), idOf(request)); return service.getApplication(userOf(request), idOf(request)); });
   app.post("/applications/:id/approve", async (request) => { await review.approve(userOf(request), idOf(request), ApproveInputSchema.parse(request.body).updatedAt); return service.getApplication(userOf(request), idOf(request)); });
-  app.put("/applications/:id/answer", async (request) => { await review.editAnswer(userOf(request), idOf(request), AnswerEditSchema.parse(request.body)); return service.getApplication(userOf(request), idOf(request)); });
+  app.put("/applications/:id/answer", async (request) => {
+    const edit = AnswerEditSchema.parse(request.body);
+    await review.editAnswer(userOf(request), idOf(request), edit);
+    await forgetVersions(userOf(request), { applicationId: idOf(request), key: edit.key
+  });
+    return service.getApplication(userOf(request), idOf(request)); });
   app.put("/applications/:id/letter", async (request) => { await review.editLetter(userOf(request), idOf(request), LetterEditSchema.parse(request.body)); return service.getApplication(userOf(request), idOf(request)); });
   app.put("/applications/:id/outcome", EXTENSION, async (request) => { await review.setOutcome(userOf(request), idOf(request), OutcomeInputSchema.parse(request.body)); return service.getApplication(userOf(request), idOf(request)); });
   app.get("/applications/:id/files/:file", async (request, reply) => {
@@ -41,6 +47,6 @@ export async function applicationsRoutes(app: FastifyInstance) {
 
   // Questions are answered here, because an answer releases the applications that wait for it.
   app.get("/questions", EXTENSION, (request) => listQuestions(userOf(request)));
-  app.put("/questions/:id", async (request) => { await service.answerQuestion(userOf(request), idOf(request), AnswerInputSchema.parse(request.body).values); return listQuestions(userOf(request)); });
+  app.put("/questions/:id", async (request) => { await service.answerQuestion(userOf(request), idOf(request), AnswerInputSchema.parse(request.body).values); await forgetVersions(userOf(request), { questionId: idOf(request) }); return listQuestions(userOf(request)); });
   app.delete("/questions/:id", async (request) => { await service.forgetAnswer(userOf(request), idOf(request)); return listQuestions(userOf(request)); });
 }

@@ -4,9 +4,9 @@ import { SaveBar } from "../../components/SaveBar.tsx";
 import { useForm } from "../../lib/use-form.ts";
 import { AccountSection } from "../account/AccountSection.tsx";
 import { ExtensionSection } from "../account/ExtensionSection.tsx";
+import { AdvancedSection } from "./AdvancedSection.tsx";
 import { AiSection } from "./AiSection.tsx";
 import { ApplicationSection } from "./ApplicationSection.tsx";
-import { KeyForm } from "./KeyForm.tsx";
 import { ReuseSection } from "./ReuseSection.tsx";
 import { useSaveSettings, useSettings } from "./settings.queries.ts";
 
@@ -27,14 +27,12 @@ function SettingsForm({ view }: { view: SettingsView }) {
   const save = useSaveSettings();
   const submit = () => form.submit(save.mutateAsync).catch(() => false /* shown by save.error */);
   const change = (part: Partial<typeof form.value>) => form.change({ ...form.value, ...part });
-  const { provider } = form.value;
   return (
     <>
-      <AiSection settings={form.value} edited={form.edited} errorOf={form.errorOf} onChange={change} onSave={submit}>
-        <KeyForm key={provider} provider={provider} source={view.keys[provider]} />
-      </AiSection>
+      <AiSection settings={form.value} onChange={change} />
       <ReuseSection settings={form.value} onChange={change} />
       <ApplicationSection settings={form.value} errorOf={form.errorOf} onChange={change} />
+      <AdvancedSection settings={form.value} keys={view.keys} edited={form.edited} errorOf={form.errorOf} onChange={change} onSave={submit} />
       <SaveBar label="Save settings" edited={form.edited} invalid={form.invalid} saving={save.isPending} saved={save.isSuccess} error={save.error}
         idle="All changes are saved." onSave={() => void submit()} />
     </>

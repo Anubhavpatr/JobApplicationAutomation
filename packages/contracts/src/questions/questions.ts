@@ -6,6 +6,8 @@ export const QuestionSchema = z.object({
   /** Where the answer applies, such as "Everywhere", "Australia" or a company. */
   appliesTo: z.string(),
   suggestion: z.string(), answer: z.array(z.string()).nullable(), waiting: z.number(),
+  /** Some questions only the user may answer, so the AI is never asked about them. */
+  helpAllowed: z.boolean(),
 });
 export type Question = z.infer<typeof QuestionSchema>;
 export const QuestionListSchema = z.object({ open: z.array(QuestionSchema), saved: z.array(QuestionSchema) });

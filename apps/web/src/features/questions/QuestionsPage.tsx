@@ -1,9 +1,10 @@
 import type { Question } from "@jobpilot/contracts";
-import { Notice } from "@jobpilot/ui";
-import { Pencil, Trash2 } from "lucide-react";
+import { Button, Notice } from "@jobpilot/ui";
+import { Pencil, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { IconButton } from "../../components/IconButton.tsx";
 import { Loading } from "../../components/Loading.tsx";
+import { useHelpWithAll } from "../answer-help/answer-help.queries.ts";
 import { AnswerForm } from "./AnswerForm.tsx";
 import { useDeleteAnswer, useQuestions } from "./questions.queries.ts";
 
@@ -19,6 +20,7 @@ export function QuestionsPage() {
         <>
           <section aria-labelledby="open-questions" className="grid gap-3">
             <div role="status"><h2 id="open-questions" className="text-[17px] font-semibold">{data.open.length ? `${data.open.length} to answer` : "Nothing to answer right now"}</h2></div>
+            <HelpWithAll open={data.open.filter(({ helpAllowed }) => helpAllowed).length} />
             {data.open.map((question) => (
               <div key={question.id} className="rounded-lg border border-line bg-surface p-5">
                 <AnswerForm question={question} label="Save answer">
@@ -38,6 +40,20 @@ export function QuestionsPage() {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** Suggestions appear at each question as they arrive. Questions reserved for the user are left out. */
+function HelpWithAll({ open }: { open: number }) {
+  const help = useHelpWithAll();
+  if (open < 2) return null;
+  const started = help.data?.questions;
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Button icon={Sparkles} busy={help.isPending} onClick={() => help.mutate()}>Suggest answers for all</Button>
+      {started !== undefined && <Notice kind="info">{started ? `Writing ${started === 1 ? "1 suggestion" : `${started} suggestions`}. Each appears at its question.` : "Every question that the AI may help with already has a suggestion."}</Notice>}
+      {help.error && <Notice kind="bad">{help.error.message}</Notice>}
     </div>
   );
 }

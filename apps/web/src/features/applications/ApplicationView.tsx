@@ -1,9 +1,10 @@
-import type { ApplicationDetail } from "@jobpilot/contracts";
+import type { ApplicationDetail, ProviderId } from "@jobpilot/contracts";
 import { Notice } from "@jobpilot/ui";
-import { ArrowLeft, ExternalLink, FileText, Plus } from "lucide-react";
+import { ArrowLeft, ExternalLink, FileText, Plus, ShieldAlert } from "lucide-react";
 import { Loading } from "../../components/Loading.tsx";
 import { Panel } from "../../components/Panel.tsx";
 import { timeAgo } from "../../lib/dates.ts";
+import { PROVIDER_NAMES } from "../settings/provider-names.ts";
 import { Actions } from "./Actions.tsx";
 import { Answers } from "./Answers.tsx";
 import { useAddSkill, useApplication } from "./applications.queries.ts";
@@ -41,6 +42,9 @@ function Details({ application }: { application: ApplicationDetail }) {
         {openQuestions > 0 && <p><a href="#/questions" className="text-accent underline">Answer {openQuestions === 1 ? "1 question" : `${openQuestions} questions`}</a> to continue.</p>}
       </div>
       <Actions application={application} />
+      {application.suspicious.length > 0 && (
+        <Panel title="Check this one carefully" description={`Text in the ${application.suspicious.join(" and the ")} looks like orders to an AI. It was treated as plain text, but read the documents and answers closely before you approve them.`}><ShieldAlert aria-hidden className="size-5 text-bad" /></Panel>
+      )}
       {formProblems.length > 0 && (
         <Panel title="Needs a closer look" description="JobPilot cannot send this form by itself, so you would finish it by hand.">
           <ul className="grid list-disc gap-1.5 pl-5">{formProblems.map((problem) => <li key={problem} className="break-words">{problem}</li>)}</ul>
@@ -49,7 +53,7 @@ function Details({ application }: { application: ApplicationDetail }) {
       <Answers application={application}>{application.hasDocuments && <CoverLetter application={application} />}</Answers>
       {application.hasDocuments && <Documents application={application} />}
       <MissingSkills skills={application.missingSkills} />
-      {application.hasDocuments && <MadeFrom {...application.madeFrom} />}
+      {application.hasDocuments && <MadeFrom {...application.madeFrom} madeBy={application.madeBy} />}
       <Panel title="History">
         <ol className="grid gap-1.5">{application.events.map(({ at, message }, index) => <li key={index} className="break-words">{message} <span className="text-sm text-muted">{timeAgo(at)}</span></li>)}</ol>
       </Panel>
@@ -77,9 +81,12 @@ function Documents({ application: { id, company, updatedAt, resumeNotes, hasScre
   );
 }
 
+const WRITTEN: Record<string, string> = { documents: "Documents written by", answers: "Answers written by", help: "Help with answers by" };
+
 /** The profile may have changed since. */
-function MadeFrom({ resumeSavedAt, titles, places }: ApplicationDetail["madeFrom"]) {
-  const rows = [["Resume", resumeSavedAt ? `The version you saved ${timeAgo(resumeSavedAt)}` : ""], ["Job titles", titles.join(", ")], ["Places", places.join(", ")]].filter(([, text]) => text);
+function MadeFrom({ resumeSavedAt, titles, places, madeBy }: ApplicationDetail["madeFrom"] & Pick<ApplicationDetail, "madeBy">) {
+  const rows = [["Resume", resumeSavedAt ? `The version you saved ${timeAgo(resumeSavedAt)}` : ""], ["Job titles", titles.join(", ")], ["Places", places.join(", ")],
+    ...madeBy.map(({ purpose, provider, model, switched }) => [WRITTEN[purpose] ?? purpose, `${PROVIDER_NAMES[provider as ProviderId]} ${model}${switched ? ", because your first choice did not answer" : ""}`])].filter(([, text]) => text);
   if (!rows.length) return null;
   return (
     <Panel title="Made from">

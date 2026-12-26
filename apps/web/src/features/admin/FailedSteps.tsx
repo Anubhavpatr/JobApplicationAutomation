@@ -7,7 +7,7 @@ import { useRetryStep } from "./admin.queries.ts";
 const KINDS: Record<StepKind, string> = {
   read_form: "Reading a form", write_documents: "Writing a resume and letter", print_documents: "Making PDFs", choose_answers: "Choosing answers",
   fill_form: "Filling in a form", read_resume: "Reading a resume", suggest_titles: "Suggesting job titles", send_email: "Sending an email",
-  delete_account_data: "Deleting the files of a deleted account",
+  suggest_answers: "Suggesting an answer", delete_account_data: "Deleting the files of a deleted account", sync_subscription: "Reading a subscription from Stripe",
 };
 
 export const FailedSteps = ({ steps }: { steps: FailedStep[] }) => <ul>{steps.map((step) => <Row key={step.id} step={step} />)}</ul>;

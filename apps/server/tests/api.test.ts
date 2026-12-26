@@ -77,7 +77,7 @@ it("stores keys encrypted, never returns them, and can remove them", async () =>
 it("explains what is missing before using the AI", async () => {
   const response = await call("GET", "/settings/models/groq");
   expect(response.status).toBe(409);
-  expect(response.body.error).toMatch(/Add a Groq API key/);
+  expect(response.body.error).toMatch(/No key is saved for Groq/);
 });
 
 it("applies a provider change to the next request", async () => {

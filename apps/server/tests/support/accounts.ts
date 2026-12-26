@@ -16,5 +16,8 @@ export async function addTestAccount(name = "Asha", role: "user" | "admin" = "us
   return { id, email, token, headers: { host: "localhost:4100", cookie: `jobpilot_session=${token}` } };
 }
 
-/** Removes all accounts with everything they own, so the next one gets the number 1 again. */
-export const removeAccounts = () => query("truncate accounts, activity, system_settings, sign_in_attempts, email_settings restart identity cascade");
+export async function removeAccounts() {
+  await query("truncate accounts, activity, system_settings, sign_in_attempts, email_settings, shared_ai_keys, provider_status restart identity cascade");
+  // The imitated AI is on this computer, which a custom provider may only reach if the admin allows it.
+  await query(`insert into system_settings(value) values ('{"allowLocalAddresses": true}')`);
+}

@@ -83,11 +83,15 @@ export async function listJobs(userId: number, preferences: SearchPreferences, {
   const matching = matchingJobs(userId, preferences, add);
   const text = search ? `where title || ' ' || company ilike ${add(`%${search.replace(/[\\%_]/g, "\\$&")}%`)}` : "";
   const fingerprint = add(resume);
-  const found = `with matching as (${matching}), found as (select *, scored_for is distinct from ${fingerprint} as unscored from matching ${text})`;
-  const [counts] = await query<{ total: number; unscored: number }>(`${found} select count(*)::int total, (count(*) filter (where unscored))::int unscored from found`, values);
-  const jobs = await query<Job>(`${found} select ${jobColumns(add(userId), "case when unscored then null else score end as score")} from found
-    order by place_rank, unscored, found.score desc nulls last, published_at desc nulls last, id limit ${JOBS_PER_PAGE} offset ${add((page - 1) * JOBS_PER_PAGE)}`, values);
-  return { ...counts, jobs: jobs.map(toText) };
+  const order = "place_rank, unscored, found.score desc nulls last, published_at desc nulls last, id";
+  // Finding the matches is the slow part, so the page and the counts come from the same search. Without a match there is one row, with counts only.
+  const rows = await query<Job & { total: number; unscored: number }>(`with matching as (${matching}),
+      found as materialized (select *, scored_for is distinct from ${fingerprint} as unscored from matching ${text}),
+      page as (select * from found order by ${order} limit ${JOBS_PER_PAGE} offset ${add((page - 1) * JOBS_PER_PAGE)})
+    select counts.*, ${jobColumns(add(userId), "case when found.unscored then null else score end as score")}
+    from (select count(*)::int as total, (count(*) filter (where unscored))::int as unscored from found) counts left join page found on true order by ${order.replace("unscored", "found.unscored")}`, values);
+  const [{ total, unscored }] = rows;
+  return { total, unscored, jobs: rows.filter(({ id }) => id !== null).map(({ total: _, unscored: __, ...job }) => toText(job)) };
 }
 
 export async function readJob(userId: number, id: number): Promise<JobDetail | undefined> {

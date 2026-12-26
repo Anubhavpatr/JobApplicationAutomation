@@ -5,10 +5,13 @@ import { pool } from "./database/postgres/connection.ts";
 import { migrate } from "./database/postgres/migrate.ts";
 import { connectRedis, disconnectRedis } from "./database/redis/connection.ts";
 import { createFirstAdmin } from "./features/accounts/first-admin.ts";
+import { measurePlans, tidyPlans } from "./features/plans/plans.service.ts";
+import { forgetOldVersions } from "./features/answer-help/answer-help.service.ts";
 import { forgetOldSessions } from "./features/accounts/sessions.service.ts";
 import { forgetOldAttempts } from "./features/accounts/sign-in-attempts.ts";
 import { prepareStoredAnswers } from "./features/ai/ai.service.ts";
 import { measureWaiting } from "./features/applications/applications.service.ts";
+import { prepareModels, startProviderHealth } from "./features/providers/provider-health.ts";
 import { restoreQuestionVectors } from "./features/questions/questions.service.ts";
 import { measureSteps } from "./features/steps/steps.service.ts";
 import { startLiveUpdates, stopLiveUpdates } from "./live-updates/live-updates.ts";
@@ -27,6 +30,8 @@ async function startBackend() {
   const { created, message } = await createFirstAdmin();
   if (message) (created ? log.info : log.warn)(message);
 
+  await prepareModels();
+
   await connectRedis();
   await prepareStoredAnswers();
   const server = await createServer();
@@ -35,13 +40,15 @@ async function startBackend() {
   // Finding answers by meaning is an extra, so a problem here must not stop the start.
   void restoreQuestionVectors().catch((error: Error) => log.warn("Saved answers cannot be found by meaning yet", {}, error));
   const stopJobUpdates = await startJobUpdates();
-  const forget = async () => { await forgetOldSessions(); await forgetOldAttempts(); };
+  const stopProviderHealth = startProviderHealth();
+  const forget = async () => { await forgetOldSessions(); await forgetOldAttempts(); await forgetOldVersions(); await tidyPlans(); };
   const forgetting = setInterval(() => void forget().catch((error) => log.warn("Old sessions could not be removed", {}, error)), DAY_MS);
   await forget();
-  const stopMetrics = await startMetricsServer({ refresh: async () => { await Promise.all([measureWaiting(), measureSteps(), checkHealth()]); }, isHealthy });
+  const stopMetrics = await startMetricsServer({ refresh: async () => { await Promise.all([measureWaiting(), measureSteps(), measurePlans(), checkHealth()]); }, isHealthy });
   return async () => {
     clearInterval(forgetting);
     stopJobUpdates();
+    stopProviderHealth();
     await stopMetrics();
     await server.close();
   };

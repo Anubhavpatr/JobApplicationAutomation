@@ -18,8 +18,8 @@ export function ResumeUpload({ replaces, onRead }: { replaces: boolean; onRead(p
 
   return (
     <Panel title="Upload a resume" description={<>
-      PDF, DOCX, TXT or MD, up to 10 MB. Its text is sent to the AI provider chosen in <a href="#/settings" className="text-accent underline">Settings</a>,
-      which fills in the sections below for you to check. You can also type them in yourself.
+      PDF, DOCX, TXT or MD, up to 10 MB. Its text is sent to an AI provider, which can be any that is switched on in <a href="#/settings" className="text-accent underline">Settings</a>.
+      It fills in the sections below for you to check. You can also type them in yourself.
     </>}>
       <div className="flex flex-wrap items-center gap-3">
         <label htmlFor={id} className="sr-only">Resume file</label>

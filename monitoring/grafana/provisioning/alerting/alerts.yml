@@ -38,7 +38,7 @@ groups:
             model:
               refId: value
               instant: true
-              expr: 'max(jobpilot_oldest_waiting_seconds) > 1800 unless sum(increase(jobpilot_step_seconds_count{outcome="ok",step=~"prepare|submit"}[30m])) > 0'
+              expr: 'max(jobpilot_oldest_waiting_seconds) > 1800 unless sum(increase(jobpilot_step_seconds_count{outcome="ok",step=~"fill_form|submit"}[30m])) > 0'
           - refId: above
             datasourceUid: __expr__
             model: { refId: above, type: threshold, expression: value, conditions: [{ evaluator: { type: gt, params: [0] } }] }
@@ -57,6 +57,60 @@ groups:
               refId: value
               instant: true
               expr: 'sum(increase(jobpilot_call_seconds_count{service=~"ai .*",outcome!="ok"}[10m])) > 0 unless sum(increase(jobpilot_call_seconds_count{service=~"ai .*",outcome="ok"}[10m])) > 0'
+          - refId: above
+            datasourceUid: __expr__
+            model: { refId: above, type: threshold, expression: value, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+      - uid: no-provider
+        title: No AI provider works
+        condition: above
+        for: 5m
+        noDataState: OK
+        execErrState: OK
+        annotations: { summary: "No AI provider answers with its shared key. See AI providers on the admin pages." }
+        data:
+          - refId: value
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: value
+              instant: true
+              expr: '(max(jobpilot_ai_provider_works) == bool 0) > 0'
+          - refId: above
+            datasourceUid: __expr__
+            model: { refId: above, type: threshold, expression: value, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+      - uid: payment-messages
+        title: Payment messages fail
+        condition: above
+        for: 0m
+        noDataState: OK
+        execErrState: OK
+        annotations: { summary: "Several payment messages were refused, or steps that read a subscription failed. Users may have paid without getting their plan." }
+        data:
+          - refId: value
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: value
+              instant: true
+              expr: '(sum(increase(jobpilot_payment_messages_total{outcome="refused"}[10m])) or vector(0)) + (sum(increase(jobpilot_step_seconds_count{outcome="failed",step="sync_subscription"}[10m])) or vector(0)) > 2'
+          - refId: above
+            datasourceUid: __expr__
+            model: { refId: above, type: threshold, expression: value, conditions: [{ evaluator: { type: gt, params: [0] } }] }
+      - uid: queue-stuck
+        title: The queue does not take work
+        condition: above
+        for: 5m
+        noDataState: OK
+        execErrState: OK
+        annotations: { summary: "Work has been due for more than 10 minutes without reaching Kafka. Nothing is lost. See the Queue dashboard." }
+        data:
+          - refId: value
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: value
+              instant: true
+              expr: 'max(jobpilot_outbox_oldest_seconds) > 600 and on() max(jobpilot_part_healthy{part="kafka"}) == 0'
           - refId: above
             datasourceUid: __expr__
             model: { refId: above, type: threshold, expression: value, conditions: [{ evaluator: { type: gt, params: [0] } }] }

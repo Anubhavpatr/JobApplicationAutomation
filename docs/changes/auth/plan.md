@@ -141,9 +141,9 @@ worker reads everything else from Postgres.
 | Kind | Topic | What it does | Next step |
 | --- | --- | --- | --- |
 | `read_form` | `forms` | Opens the form, scans it and saves its fields. Marks the application as Preparing | `write_documents` |
-| `write_documents` | `ai-requests` | Writes and checks resume and letter. Skipped if they are still valid | `choose_answers` |
-| `choose_answers` | `ai-requests` | Chooses each answer. May end in Needs answers | `print_documents`, or `fill_form` if already printed |
-| `print_documents` | `forms` | Makes both PDFs | `fill_form` |
+| `write_documents` | `ai-requests` | Writes and checks resume and letter. Skipped if they are still valid | `print_documents` |
+| `print_documents` | `forms` | Makes both PDFs, if they changed | `choose_answers` |
+| `choose_answers` | `ai-requests` | Chooses each answer. May end in Needs answers. Starts again at `write_documents` if the resume changed | `fill_form` |
 | `fill_form` | `forms` | Fills a fresh copy of the form without attaching files, scans it again for new questions, takes the screenshot | Ready, or `choose_answers` if new questions appeared, at most 4 rounds |
 | `read_resume` | `ai-priority` | Turns uploaded text into a profile for the user to check | None |
 | `suggest_titles` | `ai-requests`, or `ai-priority` when asked by button | Suggests job titles | None |
@@ -155,13 +155,16 @@ worker reads everything else from Postgres.
 **One application from start to review**
 
 ```
-queued --> read_form --> write_documents --> choose_answers --> print_documents --> fill_form --> Ready
-           forms         ai-requests         ai-requests        forms               forms
-                                               |     ^                                |
-                                               |     +------ new questions -----------+
-                                               v
-                                         Needs answers
+queued --> read_form --> write_documents --> print_documents --> choose_answers --> fill_form --> Ready
+           forms         ai-requests         forms               ai-requests        forms
+                                                                   |     ^            |
+                                                                   |     +-- new -----+
+                                                                   v       questions
+                                                             Needs answers
 ```
+
+Printing comes before the answers, so that the documents can be read while the application waits for answers, and a changed letter
+also reaches forms that take the letter as text.
 
 **Where other actions enter this chain**
 
@@ -180,8 +183,8 @@ request no longer occupies Chrome, and form work and AI work can grow separately
 
 1. A service saves its change, the step and the outbox record in one transaction. The status is Pending.
 2. The publisher picks due records, a few per user in turn, sends them to Kafka, waits until Kafka confirms, and marks them
-   Published. Only one publisher runs at a time, guarded by a Postgres lock. Paused users and disabled accounts are left out.
-3. A consumer receives the message and claims the step in a short transaction, only if it is Published or Retrying and not already
+   Published. A Postgres lock lets only one publisher count and pick at a time. Paused users and disabled accounts are left out.
+3. A consumer receives the message and claims the step in a short transaction, only if it was handed to Kafka and is not already
    claimed. The status is Processing. The claim also reserves the allowance (P7).
 4. The message is confirmed to Kafka right after the claim, so a long AI request or a slow form does not disturb Kafka. From here
    Postgres guards the step.
@@ -314,6 +317,7 @@ left out. `data/` gains `data/backups/`, and stays outside version control.
 | `.mcp.json` | Kept | Browser tool for the coding agent |
 | `AGENTS.md` | Kept | Rules for agents. Changes only if the user moves to another stage |
 | `tsconfig.json` | Kept | Type checking for all code |
+| `vitest.volume.config.ts` | New (MVP step 9) | The volume run, separate because it takes long |
 | `vitest.config.ts` | Changed P1 to P7 | Test projects. Adds test values for the new settings, so that tests never use the user's topics, logs, mail server or Stripe account |
 
 ### `.github/workflows/`, `.claude/`
@@ -374,6 +378,8 @@ The web server and who may use it.
 
 | File | State | Use, and reason for the change |
 | --- | --- | --- |
+| `trace-requests.ts` | New P2 | Gives each request its tracing number, measures and logs it |
+| `session-cookie.ts` | New P1 | Sets and removes the session cookie |
 | `server.ts` | Changed P1, P2, P4, P7 | Builds the web server. Registers routes in the three access groups, protects live updates, returns the tracing number with errors, serves `/admin`, and keeps the raw text of Stripe messages for checking the signature |
 | `access.ts` | New P1 | The three groups. Reads the session, loads the account, refuses what is not allowed, and stops the start if a route has no group |
 | `access.test.ts` | New P1 | Tests the decision for each kind of account and group |
@@ -405,7 +411,7 @@ Run by hand in the terminal.
 | --- | --- | --- |
 | `postgres/connection.ts` | Changed P1, P2 | Connection pool. Lets SQL functions take part in an open transaction, and uses the shared logger |
 | `postgres/transaction.ts` | New P1 | Runs several changes together and undoes all on an error. Replaces the begin and commit code written out in several files, and marks that a transaction is open |
-| `postgres/transaction.test.ts` | New P3 | Shows that an outgoing call inside a transaction is refused |
+| `postgres/backups.ts` | New P1 | Finds the latest backup |
 | `postgres/listen.ts` | New P1 | Receives Postgres notifications, which carry live updates between programs |
 | `postgres/migrate.ts` | Changed P1 | Applies migrations. Refuses to move existing data without a recent backup |
 | `postgres/migrations/001_settings_and_profile.sql` | Kept | First tables. Applied migrations are never edited |
@@ -546,6 +552,7 @@ The only code that knows about Loki and Prometheus.
 | `applications.service.ts` | Changed P1, P3, P5 | Queueing and states. Takes the user, records resume version and preferences, and creates steps. "Waiting for" becomes a reason per user from the steps instead of one shared note |
 | `applications.repository.ts` | Changed P1, P3 | SQL. Every statement is limited to the owner. Claiming remains only for submitting, and each change of state saves its step in the same transaction |
 | `applications.routes.ts` | Changed P1 | Endpoints. Pass on the user. A file is sent only after checking its owner |
+| `preparing.service.ts` | New P3 | What the five steps of preparing read and save, and which step follows |
 | `applications.rules.ts` | Kept | Allowed changes of state, and the limit per company |
 | `applications.rules.test.ts` | Kept | Tests it |
 | `review.service.ts` | Changed P1, P3 | Approval and edits. Takes the user, and an edit creates a new step |
@@ -573,6 +580,7 @@ The only code that knows about Loki and Prometheus.
 | `extension.routes.ts` | Changed P1 | Endpoints of the extension. Adds the code, connecting, and the list of connections |
 | `extension.service.ts` | Changed P1 | Finds the application for a page. Only the user's own |
 | `extension-codes.ts` | New P1 | Creates and uses the short code (EXT-6) |
+| `extension-codes.repository.ts` | New P1 | SQL for it |
 
 #### `apps/server/src/features/jobs/`
 
@@ -651,7 +659,7 @@ Places are the same for everyone, so nothing here changes.
 | `settings.routes.ts` | Changed P1, P5 | Endpoints. Pass on the user. Adding a key asks for the password (SEC-3) |
 | `system-settings.service.ts` | New P1 | Settings for everyone, such as the number of workers |
 | `system-settings.repository.ts` | New P1 | SQL for them |
-| `system-settings.admin-routes.ts` | New P4 | The admin page System |
+| `system-settings.routes.ts` | New P1 | Reading and changing them, for the admin |
 
 #### `apps/server/src/features/sources/`
 
@@ -702,7 +710,7 @@ Places are the same for everyone, so nothing here changes.
 | `browser/chrome.ts` | Changed P2 | Starts Chrome. Shared logger |
 | `browser/form-page.ts` | Changed P2 | Works on a form. Opening it is measured |
 | `browser/print-pdf.ts` | Kept | Makes PDFs |
-| `browser/shared-chrome.ts` | Kept | One Chrome for all browser work |
+| `browser/shared-chrome.ts` | Changed P3 | One Chrome for all browser work. Lends it out, and closes it after 30 seconds without work |
 | `embeddings/embeddings.ts` | Changed P2 | Local language model. Its first download is measured and logged |
 | `job-boards/fetch-listing.ts` | Changed P2 | Reads a board. Measured, with the tracing number in our logs only |
 | `job-boards/job-board.ts` | Kept | Shared interface of boards |
@@ -721,6 +729,7 @@ Places are the same for everyone, so nothing here changes.
 
 | File | State | Use, and reason for the change |
 | --- | --- | --- |
+| `start-workers.ts` | New P3 | Starts the work that belongs to the program's role, and stops it in order |
 | `application-workers.ts` | Changed P2, P3 | Today prepares and submits. Keeps only submitting, because preparing becomes steps. Shared logger and tracing number |
 | `prepare-application.ts` | Removed P3 | Its work moves to the five files in `workers/steps/` that start with an application step |
 | `submit-application.ts` | Changed P1, P2 | Sends an approved application. Takes the owner, does not press Submit for a disabled account, shared logger. Its protection against sending twice stays the same |
@@ -770,6 +779,9 @@ Places are the same for everyone, so nothing here changes.
 | `support/chrome-with-extension.ts` | Kept | Chrome with the extension |
 | `support/fake-ai.ts` | Changed P5 | Imitated AI. Reports tokens and can fail in each way |
 | `support/fake-embeddings.ts` | Kept | Imitated language model |
+| `support/run-step.ts` | New P3 | Does one step without the queue, for tests that are not about it |
+| `support/accounts.ts` | New P1 | Creates signed-in test accounts |
+| `support/own-databases.ts` | New P1 | Gives each test worker its own databases, topics and data folder, so files run side by side |
 | `support/test-database.ts` | Changed P3 | Prepares the test database. Also prepares separate Kafka topics |
 | `support/fake-mail-server.ts` | New P4 | Receives test emails, with and without encryption |
 | `support/fake-stripe.ts` | New P7 | Imitates Stripe and signs its messages |
@@ -815,12 +827,14 @@ The dashboard for users, and now the admin pages.
 | `SaveBar.tsx` | Kept | Save button with state |
 | `TextField.tsx` | Kept | Text input |
 | `StepProgress.tsx` | New P3 | Shows waiting, working or failed, with "Try again" |
+| `AccountMenu.tsx` | New P1 | Name and signing out |
 | `ConfirmPassword.tsx` | New P1 | Asks for the password before a sensitive action |
 
 #### `apps/web/src/features/account/` (new)
 
 | File | State | Use |
 | --- | --- | --- |
+| `AccountGate.tsx` | New P1 | Shows the sign-in pages until the account may use the area |
 | `SignInPage.tsx` | New P1, changed P4 | Sign in, authenticator code, forgotten password. Also used by the admin area |
 | `SetPasswordPage.tsx` | New P1, changed P4 | Sets a password, from a temporary one or a link |
 | `AuthenticatorSetup.tsx` | New P1 | Picture to scan and first code |
@@ -833,6 +847,7 @@ The dashboard for users, and now the admin pages.
 | File | State | Use |
 | --- | --- | --- |
 | `AdminApp.tsx` | New P1, changed P3 to P5, P7 | Layout and navigation of the admin area, with a link to Grafana |
+| `PasswordOnce.tsx` | New P1 | Shows a temporary password once |
 | `UsersPage.tsx` | New P1, changed P4, P7 | List of accounts and their actions |
 | `AddUser.tsx` | New P1, changed P4 | Creates a user or admin. P4 adds the two ways with email |
 | `EmailPage.tsx` | New P4 | Mail server, test email, failed emails |
@@ -1034,6 +1049,7 @@ Reads and fills forms. This change does not touch it.
 | File | State | Use |
 | --- | --- | --- |
 | `form-engine.test.ts` | Kept | Form engine in real Chrome |
+| `volume/volume.test.ts` | New (MVP step 9) | 1,000 applications from start to end, against the local forms |
 | `test-form/README.md` | Kept | About the local forms |
 | `test-form/server.ts` | Kept | Serves them |
 | `test-form/pages/ashby.tsx` | Kept | Ashby's style |
@@ -1151,3 +1167,43 @@ before while the queue is full.
 
 As in "Out of scope" in `intent.md`: hosting and HTTPS, registering without an invitation, further roles, yearly plans, and running
 on several computers. Ideas that come up during the build go to `STATUS.md`, one line each.
+
+## 8. What the build changed
+
+Where the finished code differs from the sections above, this list is right.
+
+**P3 and P4**
+
+- No `sent_emails` table. An email is a step, so the failed steps already show which emails did not go out.
+- `sign-in-attempts.rules.ts` holds the pure decisions about locking. The dashboard's own files do not count towards the visitor limit.
+- The test email of the admin page is sent directly, so that the admin sees the mail server's answer. `POST /email/confirm` is public,
+  because the link may be opened in another browser.
+- More admin endpoints: `users/:id/email-check` and `users/:id/delete`. More files: `delete-account.ts`, `LinkPage.tsx`,
+  `AccessGiven.tsx`, `FailedSteps.tsx` and `monitoring/grafana/provisioning/alerting/contact.yml`.
+
+**P5**
+
+- Suspicious texts and the model that wrote something are read from `ai_use`, not from columns on applications.
+- **A custom provider always belongs to the user who entered it.** `CUSTOM_AI_API_KEY` in `.env` is no longer used, because a shared
+  key would be sent to an address that any user can enter. Addresses inside the local network need the admin's permission in System.
+- There is one more kind of error, "request", for a request that one provider refuses. Another provider is tried, but the first is not
+  marked as failing.
+- A reply that cannot be used is asked for once more from the same provider. Then the step fails, or the questions go to the user.
+- More files: `cost.ts`, `starting-models.ts`, `ConnectionTest.tsx`, `ProviderCondition.tsx`.
+
+**P6**
+
+- Versions are read with `GET /questions/:id/help` and `GET /applications/:id/help`, so there is no `GET /help/:id`.
+- Fields that only the user may answer are listed in `noHelpFor` of an application, so the button is not shown there.
+
+**P7**
+
+- **An amount is set aside for each request, not for each step.** It is the highest cost the request can have, so the limit holds
+  without guessing what a step will need. It lives in `allowance_reservations` and is released after 10 minutes if a worker stops.
+- `request-guard.ts` needs no exception. Stripe's messages have no Origin header, so the guard already lets them through, and the
+  signature decides. They are left out of the visitor limit.
+- `plan_prices` remembers which price at Stripe belongs to which plan and allowance, so existing subscriptions keep both.
+- A month may be used for 3 hours longer than paid, because Stripe charges the next one about an hour after the month ends.
+- The three plans exist from the start with proposed prices and allowances, but are not offered until the admin switches them on.
+- A trial or plan that is almost used up can be too small for the largest requests. Work then waits, as if nothing were left.
+- More files: `PausedNotice.tsx`, `integrations/stripe/stripe.ts` also cancels subscriptions of deleted accounts.

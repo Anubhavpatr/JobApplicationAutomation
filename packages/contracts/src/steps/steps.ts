@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Slow work, each kind handled by one file in the backend's workers/steps. */
-export const STEP_KINDS = ["read_form", "write_documents", "print_documents", "choose_answers", "fill_form", "read_resume", "suggest_titles", "send_email", "delete_account_data"] as const;
+export const STEP_KINDS = ["read_form", "write_documents", "print_documents", "choose_answers", "fill_form", "read_resume", "suggest_titles", "suggest_answers", "send_email", "sync_subscription", "delete_account_data"] as const;
 export const StepKindSchema = z.enum(STEP_KINDS);
 export type StepKind = z.infer<typeof StepKindSchema>;
 
