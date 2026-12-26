@@ -9,7 +9,7 @@ permissions:
 
 # A newer push to the same branch replaces the run for the older one.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -49,6 +49,26 @@ jobs:
       - name: Start the databases
         run: npm run db
       - run: npm test
+
+  # Takes over an hour, so it only runs when started by hand: gh workflow run ci.yml --ref <branch>
+  volume:
+    name: 1,000 applications
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    env:
+      ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run db
+      - run: npm run test:volume
 
   image:
     name: Docker image
