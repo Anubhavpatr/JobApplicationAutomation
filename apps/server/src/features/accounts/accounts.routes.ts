@@ -1,4 +1,4 @@
-import { AuthenticatorSetupSchema, CodeInputSchema, ConfirmSchema, EmailChangeSchema, LinkPasswordSchema, LinkRequestSchema, LinkSchema, PasswordChangeSchema, SignInSchema } from "@jobpilot/contracts";
+import { AuthenticatorSetupSchema, AuthenticatorStartSchema, CodeInputSchema, ConfirmSchema, EmailChangeSchema, LinkPasswordSchema, LinkRequestSchema, LinkSchema, PasswordChangeSchema, SignInSchema } from "@jobpilot/contracts";
 import type { FastifyInstance } from "fastify";
 import { signedIn } from "../../app/access.ts";
 import { clearSessionCookie, setSessionCookie } from "../../app/session-cookie.ts";
@@ -58,7 +58,7 @@ export async function ownAccountRoutes(app: FastifyInstance) {
     clearSessionCookie(reply);
     return DONE;
   });
-  app.post("/me/authenticator", { config: { before: ["authenticator"] } }, async (request) => AuthenticatorSetupSchema.parse(await service.startAuthenticator(signedIn(request))));
+  app.post("/me/authenticator", { config: { before: ["authenticator"] } }, async (request) => AuthenticatorSetupSchema.parse(await service.startAuthenticator(signedIn(request), AuthenticatorStartSchema.parse(request.body ?? {}).password)));
   app.put("/me/authenticator", { config: { before: ["authenticator"] } }, async (request) => {
     await service.finishAuthenticator(signedIn(request), CodeInputSchema.parse(request.body).code);
     return DONE;

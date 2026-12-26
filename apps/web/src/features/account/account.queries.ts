@@ -36,7 +36,7 @@ export const useConfirmEmail = () => useMutation({ mutationFn: (token: string) =
 export const useDeleteAccount = () => useMutation({ mutationFn: (password: string) => api("/me/delete", DoneSchema, { method: "POST", body: { password } }), onSuccess: forgetAccount });
 export const useChangeEmail = () => useMutation({ mutationFn: (body: { email: string; password: string }) => api("/me/email", MeSchema, { method: "PUT", body }), onSuccess: show });
 
-export const useStartAuthenticator = () => useMutation({ mutationFn: () => api("/me/authenticator", AuthenticatorSetupSchema, { method: "POST" }) });
+export const useStartAuthenticator = () => useMutation({ mutationFn: (password: string) => api("/me/authenticator", AuthenticatorSetupSchema, { method: "POST", body: { password } }) });
 export const useFinishAuthenticator = () => useMutation({ mutationFn: (code: string) => api("/me/authenticator", DoneSchema, { method: "PUT", body: { code } }), onSuccess: readAgain });
 
 const CONNECTIONS_KEY = [ACCOUNT_KEY[0], "connections"]; // the backend announces a new connection as a change of the account

@@ -4,7 +4,7 @@ import { BriefcaseBusiness, LogOut } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Loading } from "../../components/Loading.tsx";
 import { useMe, useSignOut } from "./account.queries.ts";
-import { AuthenticatorSetup } from "./AuthenticatorSetup.tsx";
+import { RequiredAuthenticator } from "./AuthenticatorSetup.tsx";
 import { LinkPage, readLink } from "./LinkPage.tsx";
 import { SetPasswordPage } from "./SetPasswordPage.tsx";
 import { CodeForm, SignInPage } from "./SignInPage.tsx";
@@ -24,7 +24,7 @@ export function AccountGate({ role, children }: { role: Role; children(me: Me): 
   if (me.next) {
     return (
       <Narrow>
-        {me.next === "code" ? <CodeForm /> : me.next === "password" ? <SetPasswordPage me={me} /> : <AuthenticatorSetup required />}
+        {me.next === "code" ? <CodeForm /> : me.next === "password" ? <SetPasswordPage me={me} /> : <RequiredAuthenticator />}
         <SignOut />
       </Narrow>
     );

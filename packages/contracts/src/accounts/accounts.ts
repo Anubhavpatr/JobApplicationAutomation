@@ -32,6 +32,8 @@ export const MeSchema = z.object({
 });
 export type Me = z.infer<typeof MeSchema>;
 
+/** Empty only for an admin who sets it up for the first time, right after signing in. */
+export const AuthenticatorStartSchema = z.object({ password: z.string().max(LONGEST_PASSWORD).default("") });
 export const AuthenticatorSetupSchema = z.object({ secret: z.string(), address: z.string() });
 export type AuthenticatorSetup = z.infer<typeof AuthenticatorSetupSchema>;
 

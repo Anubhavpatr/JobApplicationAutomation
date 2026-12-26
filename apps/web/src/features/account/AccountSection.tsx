@@ -5,7 +5,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { ConfirmPassword } from "../../components/ConfirmPassword.tsx";
 import { Panel } from "../../components/Panel.tsx";
 import { TextField } from "../../components/TextField.tsx";
-import { useChangeEmail, useChangePassword, useDeleteAccount, useMe, useSignOut } from "./account.queries.ts";
+import { useChangeEmail, useChangePassword, useDeleteAccount, useMe, useSignOut, useStartAuthenticator } from "./account.queries.ts";
 import { AuthenticatorSetup } from "./AuthenticatorSetup.tsx";
 import { NewPasswordForm, SendLink } from "./SetPasswordPage.tsx";
 
@@ -84,12 +84,19 @@ function DeleteAccount({ role }: { role: Me["role"] }) {
 }
 
 function Authenticator({ me }: { me: Me }) {
-  const [started, setStarted] = useState(false);
-  if (started) return <AuthenticatorSetup />;
+  const [password, setPassword] = useState("");
+  const start = useStartAuthenticator();
+  if (start.data) return <AuthenticatorSetup setup={start.data} />;
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    start.mutate(password, { onSettled: () => setPassword("") });
+  }
   return (
-    <div className="grid justify-items-start gap-3">
+    <form onSubmit={submit} noValidate className="grid gap-4">
       <p>{me.hasAuthenticator ? "The app you use now stops working once you enter a code from the new one." : "Signing in then also needs a code from an app on your phone, so a stolen password is not enough."}</p>
-      <Button icon={ShieldCheck} onClick={() => setStarted(true)}>Start</Button>
-    </div>
+      <ConfirmPassword value={password} onChange={setPassword} />
+      {start.error && <Notice kind="bad">{start.error.message}</Notice>}
+      <div><Button type="submit" icon={ShieldCheck} busy={start.isPending} disabled={!password}>Start</Button></div>
+    </form>
   );
 }

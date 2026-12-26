@@ -109,6 +109,10 @@ it("makes later admins set up an authenticator, and then asks for its code each 
   const used = await generate({ secret });
   expect((await at("PUT", "/me/authenticator", { code: used })).status).toBe(200);
   expect((await at("GET", "/admin/users")).status).toBe(200);
+  // Replacing it needs the password, so an unlocked screen is not enough.
+  expect((await at("POST", "/me/authenticator", {})).status).toBe(403);
+  expect((await at("POST", "/me/authenticator", { password: "not the password" })).status).toBe(403);
+  expect((await at("POST", "/me/authenticator", { password: NEW })).status).toBe(200);
 
   const second = await signIn("asha@example.com", NEW);
   expect(second.body.next).toBe("code");

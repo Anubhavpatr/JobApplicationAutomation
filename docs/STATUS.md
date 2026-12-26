@@ -101,7 +101,6 @@ Not planned in detail and not in the specification yet. Each gets its own branch
 - No real AI provider, mail server or Stripe account has been used with the Auth change. Tests imitate all of them.
 - Which prices and allowances make sense. The three plans hold proposals and are switched off until the admin sets them. "Plans"
   shows what an application costs on average, once a few were prepared.
-- Replacing an authenticator app that is already set up does not ask for the password again.
 - The form engine has read 35 real forms, but has only filled in the local copies. How real sites react to an attached file is
   based on their markup.
 - The extension has only been used on the local test forms. The addresses of real confirmation pages are taken from the

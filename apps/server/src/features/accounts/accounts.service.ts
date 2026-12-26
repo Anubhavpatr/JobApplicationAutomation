@@ -165,7 +165,9 @@ async function saveEmail({ id, name, email: before }: repository.StoredAccount, 
   publish({ type: "changed", what: "account" }, id);
 }
 
-export async function startAuthenticator({ id }: SignedIn): Promise<AuthenticatorSetup> {
+/** Someone at an unlocked screen could otherwise connect their own app and lock the user out. */
+export async function startAuthenticator({ id, next }: SignedIn, password: string): Promise<AuthenticatorSetup> {
+  if (next !== "authenticator") await confirmPassword(id, password);
   const { name, email, username } = await read(id);
   const secret = newSecret();
   await repository.writeNewSecret(id, encrypt(secret));
