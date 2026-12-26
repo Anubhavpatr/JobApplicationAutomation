@@ -164,6 +164,12 @@ export async function saveOwnKey(userId: number, provider: ProviderId, key: stri
   await repository.writeOwnKey(userId, provider, encrypt(key));
   await changedOwnKey(userId, provider, "own key saved");
 }
+/** What failed at the earlier address says nothing about the new one. */
+export async function customAddressChanged(userId: number) {
+  await repository.deleteStatus("custom", userId);
+  publish({ type: "changed", what: "settings" }, userId); // so waiting work tries the new one
+  checkSoon({ provider: "custom", userId });
+}
 export async function removeOwnKey(userId: number, provider: ProviderId) {
   await repository.deleteOwnKey(userId, provider);
   await changedOwnKey(userId, provider, "own key removed");

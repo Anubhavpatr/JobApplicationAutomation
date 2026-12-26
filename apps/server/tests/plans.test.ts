@@ -1,22 +1,25 @@
-import { afterAll, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { environment } from "../src/config/environment.ts";
 import { query } from "../src/database/postgres/connection.ts";
+import { connectRedis, disconnectRedis } from "../src/database/redis/connection.ts";
+import { prepareModels } from "../src/features/providers/provider-health.ts";
 import { reserve, settle } from "../src/features/plans/allowance.service.ts";
 import { tidyPlans } from "../src/features/plans/plans.service.ts";
 import { askAi } from "../src/features/ai/ai.service.ts";
 import { addTestAccount, PASSWORD, type TestAccount } from "./support/accounts.ts";
 import { app, call, close, configure, reset, user } from "./support/bench.ts";
-import { all, claude, pointToFakes, stopAll } from "./support/fake-providers.ts";
+import { all, claude, stopAll } from "./support/fake-providers.ts";
 import { startFakeStripe, WEBHOOK_SECRET } from "./support/fake-stripe.ts";
 import { runStep } from "./support/run-step.ts";
 import { z } from "zod";
 
 vi.mock("../src/integrations/embeddings/embeddings.ts", () => import("./support/fake-embeddings.ts"));
-vi.mock("../src/integrations/ai/registry.ts", async (original) => pointToFakes(original as never));
+vi.mock("../src/integrations/ai/registry.ts", async (original) => (await import("./support/fake-providers.ts")).pointToFakes(original as never));
 
 const stripe = await startFakeStripe();
 Object.assign(environment.stripe, { key: "sk_test_fake", webhookSecret: WEBHOOK_SECRET, address: stripe.url });
-afterAll(async () => { await stripe.stop(); await stopAll(); await close(); });
+beforeAll(async () => { await connectRedis(); await prepareModels(); });
+afterAll(async () => { disconnectRedis(); await stripe.stop(); await stopAll(); await close(); });
 
 const DAY = 86_400_000;
 const inDays = (days: number) => new Date(Date.now() + days * DAY);
@@ -29,7 +32,7 @@ beforeEach(async () => {
   for (const provider of all) provider.reset();
   admin = await addTestAccount("Root", "admin");
   await configure({ provider: "automatic", customBaseUrl: "", models: {} });
-  await call("PUT", "/admin/providers/claude/key", { key: "shared-key" }, admin);
+  await call("PUT", "/admin/providers/keys/claude", { key: "shared-key", password: PASSWORD }, admin);
 });
 
 const send = async ({ payload, headers }: ReturnType<typeof stripe.message>) => (await app.inject({ method: "POST", url: "/api/payment-messages", payload, headers: { ...headers, host: `localhost:${environment.port}` } })).statusCode;
@@ -45,7 +48,7 @@ async function pay(plan = 1, change: object = {}) {
 }
 const news = async (customer: string) => { expect(await send(stripe.message(customer))).toBe(200); await sync(); };
 const allowance = async (as = user) => (await call("GET", "/allowance", undefined, as)).body;
-const spend = (share: number) => query("update allowance_periods set used = allowance * $1 where kind = 'plan'", [share]);
+const spend = (share: number) => query("update allowance_periods set used = allowance * $1::float8 where kind = 'plan'", [share]);
 const ask = () => askAi(user.id, { purpose: "titles", schema: z.object({ ok: z.boolean() }), instructions: "Say ok.", material: null, untrusted: {}, fresh: true });
 
 it("starts with a small trial, once, and counts what requests really cost", async () => {
@@ -180,7 +183,7 @@ it("never spends more than the allowance, however many requests run at once", as
 it("lets the admin set plans and give one, and shows no more than counts", async () => {
   expect((await call("PUT", "/admin/plans/1", { name: "Starter", price: 1900, allowance: 6, offered: true }, admin)).body.plans[0]).toMatchObject({ name: "Starter", price: 1900, allowance: 6 });
   expect((await call("PUT", "/admin/plans/1", { name: "", price: 5, allowance: -1, offered: true }, admin)).status).toBe(400);
-  expect((await call("PUT", `/admin/users/${user.id}/plan`, { plan: 2 }, admin)).body.users).toEqual([{ id: user.id, name: "Asha", plan: 2, given: true, paying: false, usedPercent: expect.anything() }]);
+  expect((await call("PUT", `/admin/users/${user.id}/plan`, { plan: 2 }, admin)).body.users).toEqual([{ id: user.id, name: "Asha", plan: 2, given: true, paying: false, usedPercent: null }]); // nothing used yet
   expect(await allowance()).toMatchObject({ from: "plan" });
   await query("update allowance_periods set starts_at = now() - interval '2 months', ends_at = now() - interval '1 day' where kind = 'plan'");
   expect(await allowance()).toMatchObject({ from: "plan", usedPercent: 0 }); // the next month starts by itself

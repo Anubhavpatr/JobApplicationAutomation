@@ -4,8 +4,7 @@ What the system is built with and why. For what it does and the rules it must fo
 [spec.md](spec.md).
 
 **Chosen** means the user decided it. **Proposed** means it is open to change during planning.
-Versions were current on 2026-12-25, and those of the Auth change on 2026-12-26. Parts marked **(Auth)** belong to the
-[Auth change](changes/auth/intent.md) and are not built yet.
+Versions were current on 2026-12-25, and those of the [Auth change](changes/auth/intent.md) on 2026-12-26.
 
 ## Overview
 
@@ -16,11 +15,11 @@ Browser extension ----HTTP + WebSocket----+--> Backend (Node) --> Postgres   (Do
                                                    |          --> Qdrant     (Docker)
                                                    |          --> Redis      (Docker)
                                                    |          --> AI provider (Claude, Gemini, Groq, custom)
-                                                   |          --> Stripe, email server            (Auth)
+                                                   |          --> Stripe, email server
                                                    +--> parallel workers --> Chrome --> application forms
 
-AI work (Auth):     Postgres outbox --> publisher --> Kafka --> AI workers --> AI provider
-Monitoring (Auth):  logs         --> Loki       --+--> Grafana
+AI and form work:   Postgres outbox --> publisher --> Kafka --> workers --> AI provider, Chrome
+Monitoring:         logs         --> Loki       --+--> Grafana
                     measurements --> Prometheus --+
 ```
 
@@ -61,7 +60,7 @@ Monitoring (Auth):  logs         --> Loki       --+--> Grafana
 Ports are bound to 127.0.0.1: backend 4100, Postgres 5544, Qdrant 6533, Redis 6479. Postgres avoids 5433 because
 another project on the development machine uses it.
 
-## Accounts, email and payment (Auth)
+## Accounts, email and payment
 
 | Part | Choice | Status | Why |
 | --- | --- | --- | --- |
@@ -71,10 +70,11 @@ another project on the development machine uses it.
 | Cookies | `@fastify/cookie` 11 | Proposed | Reads and sets the session cookie |
 | Picture for the authenticator app | `qrcode` 1.5 | Proposed | Drawn in the browser, so the secret goes nowhere else |
 | Rate limiting | `@fastify/rate-limit` 11 for requests, Postgres for sign-in attempts | Proposed | Sign-in limits must hold when Redis is empty |
+| Custom AI addresses | `undici` 8 | Proposed | Checks where an address really leads at the moment of connecting |
 | Email | SMTP and secure SMTP, through `nodemailer` 11 | SMTP chosen, library proposed | Works with any mail provider |
 | Payment | Stripe's own payment page, through `stripe` 23 | Stripe chosen, the rest proposed | Card details never reach the backend. It includes Google Pay |
 
-## Traceability and monitoring (Auth)
+## Traceability and monitoring
 
 | Part | Choice | Status | Why |
 | --- | --- | --- | --- |
@@ -87,11 +87,12 @@ Ports, also bound to 127.0.0.1: Kafka 9192, Grafana 3300, Prometheus 9190, Loki 
 
 ## AI providers
 
-The provider and model are switched from the dashboard (chosen by the user).
+The best available provider is used, and the user can choose another one in the dashboard. The admin orders the models and sets their
+prices. The starting list was taken from the providers' price pages on 2026-12-26.
 
 | Provider | Connection |
 | --- | --- |
-| Claude | Official SDK, `@anthropic-ai/sdk`. Proposed default model: `claude-opus-5-6`, which requires 30-day data retention |
+| Claude | Official SDK, `@anthropic-ai/sdk`. Its strongest model in the starting list, `claude-opus-5-6`, requires 30-day data retention |
 | Gemini | Its OpenAI-compatible endpoint |
 | Groq | Its OpenAI-compatible endpoint |
 | Custom | Any OpenAI-compatible base URL |

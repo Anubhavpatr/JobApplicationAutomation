@@ -51,7 +51,7 @@ it("slows down wrong sign-ins from one address, while the real user gets in from
   expect((await signIn(PASSWORD, "10.0.0.9")).status).toBe(200);
   for (let attempt = 0; attempt < 5; attempt++) await signIn("wrong", undefined, "nobody@example.com");
   expect((await signIn("wrong", undefined, "nobody@example.com")).status).toBe(429); // the same for an account that does not exist
-  await query("update sign_in_attempts set blocked_until = now()");
+  await query("update sign_in_attempts set blocked_until = now() - interval '5 seconds'");
   expect((await signIn("wrong")).status).toBe(401);
   expect((await signIn("wrong")).error).toMatch(/30 minutes/);
 });

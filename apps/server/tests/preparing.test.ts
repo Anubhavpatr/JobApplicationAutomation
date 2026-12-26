@@ -4,6 +4,7 @@ import { query } from "../src/database/postgres/connection.ts";
 import { findSavedAnswer } from "../src/features/questions/questions.service.ts";
 import { getMasterResume } from "../src/features/profile/profile.service.ts";
 import { takeDue } from "../src/features/steps/steps.service.ts";
+import { PASSWORD } from "./support/accounts.ts";
 import { addJob, ai, answerAll, call, carefulAi, close, configure, detail, forms, lever, pdfText, profile, questions, queue, reset, sentence, start, stop, until, user, written } from "./support/bench.ts";
 
 vi.setConfig({ testTimeout: 180_000, hookTimeout: 60_000 });
@@ -178,7 +179,7 @@ it("pauses, and waits as a whole when the AI provider refuses everything", async
   expect((await until(2, "failed")).note).toMatch(/application form/);
   await vi.waitFor(async () => expect((await call("GET", "/applications/work")).body).toMatchObject({ waitingFor: expect.stringMatching(/API key/), counts: { queued: 1 } }), { timeout: 20_000 });
   carefulAi();
-  await configure(); // as if the user entered a new key
+  await call("PUT", "/settings/keys/custom", { key: "a-new-key", password: PASSWORD });
   await until(1, "needs_answers");
   expect((await call("GET", "/applications/work")).body.waitingFor).toBeNull();
   silent.mockRestore();

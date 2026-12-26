@@ -6,7 +6,7 @@ import { Panel } from "../../components/Panel.tsx";
 import { AllowanceBar, dayOf } from "./AllowanceBar.tsx";
 import { useManage, usePay, usePlans } from "./plans.queries.ts";
 
-const priceOf = (cents: number) => (cents / 100).toLocaleString("en-AU", { style: "currency", currency: "AUD", minimumFractionDigits: cents % 100 ? 2 : 0 });
+const priceOf = (cents: number) => (cents / 100).toLocaleString("en", { style: "currency", currency: "AUD", minimumFractionDigits: cents % 100 ? 2 : 0 });
 const cameFromPayment = new URLSearchParams(location.search).has("paid");
 
 export function PlansPage() {

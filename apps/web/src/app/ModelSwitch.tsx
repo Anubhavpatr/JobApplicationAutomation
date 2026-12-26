@@ -19,7 +19,7 @@ export function ModelSwitch() {
     choose.mutate(value === AUTOMATIC ? { provider: AUTOMATIC } : { provider: provider as ProviderChoice["provider"], model: model.join("/") });
   };
   return (
-    <div className="ml-auto flex items-center gap-2 text-sm">
+    <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2 text-sm">
       <Sparkles aria-hidden className="size-4 text-accent" />
       <select aria-label="AI model" value={current} disabled={choose.isPending} onChange={(e) => change(e.target.value)} className="max-w-56 rounded-md border border-line bg-surface px-2 py-1.5">
         <option value={AUTOMATIC}>Automatic (best available)</option>

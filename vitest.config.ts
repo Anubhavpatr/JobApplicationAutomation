@@ -21,16 +21,16 @@ const env = testEnvironment;
 export default defineConfig({
   test: {
     projects: [
-      { test: { name: "unit", include: ["packages/*/src/**/*.test.ts", "apps/*/src/**/*.test.ts", "apps/extension/build/*.test.ts"], env, testTimeout: 15_000 } },
+      { test: { name: "unit", include: ["packages/*/src/**/*.test.ts", "apps/*/src/**/*.test.ts", "apps/extension/build/*.test.ts"], env, testTimeout: 15_000, sequence: { groupOrder: 0 } } },
       {
         // Each worker has its own databases. More workers at once would need too much memory, because many of these use Chrome.
         test: {
           name: "integration", include: ["apps/*/tests/**/*.test.ts"], globalSetup: "apps/server/tests/support/test-database.ts",
-          setupFiles: "apps/server/tests/support/own-databases.ts", maxWorkers: 3, env, testTimeout: 15_000,
+          setupFiles: "apps/server/tests/support/own-databases.ts", maxWorkers: 3, env, testTimeout: 15_000, sequence: { groupOrder: 1 },
         },
       },
       // Real Chrome, against the local test forms only.
-      { test: { name: "browser", include: ["tests/*.test.ts"], env, testTimeout: 40_000, hookTimeout: 60_000 } },
+      { test: { name: "browser", include: ["tests/*.test.ts"], env, testTimeout: 40_000, hookTimeout: 60_000, sequence: { groupOrder: 2 } } },
     ],
   },
 });

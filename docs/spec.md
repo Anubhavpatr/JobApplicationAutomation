@@ -16,9 +16,7 @@ Only what is built, or covered by a change's `intent.md`, belongs here. Ideas fo
 | Change | Covers | Details |
 | --- | --- | --- |
 | MVP, the basic version | Everything not listed for Auth | [intent](changes/mvp/intent.md), [plan](changes/mvp/plan.md) |
-| Auth, **not built yet** | Accounts, ownership of data, admin pages, plans, provider switching, guardrails, AI help, AI queue and monitoring: ACC, OWN, SEC, ADM, MAIL, PLAN, PROV, GRD, HELP, STEP, OBS, and the parts of other sections that depend on them | [intent](changes/auth/intent.md) |
-
-Until Auth is built, the product has one user, no login, and one set of keys and settings.
+| Auth | Accounts, ownership of data, admin pages, plans, provider switching, guardrails, AI help, AI queue and monitoring: ACC, OWN, SEC, ADM, MAIL, PLAN, PROV, GRD, HELP, STEP, OBS, and the parts of other sections that depend on them | [intent](changes/auth/intent.md), [plan](changes/auth/plan.md) |
 
 ## Problem statement
 
@@ -376,6 +374,7 @@ country, because the right answer changes with the job's location.
 ### Queue for AI work
 
 - **STEP-1** AI work is split into small steps and carried by the queue. AI help the user is waiting for goes ahead of bulk work.
+  Help with one answer on screen is short, so it is asked directly.
 - **STEP-2** A change and its queue message are saved in the same database transaction, and the message is sent afterwards
   (transactional outbox).
 - **STEP-3** Each step has a status (section 6), number of attempts, times and last error. Failed steps can be started again.

@@ -2,7 +2,7 @@ import type { Step } from "@jobpilot/contracts";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { query } from "../src/database/postgres/connection.ts";
 import type * as kafka from "../src/integrations/kafka/kafka.ts";
-import { addTestAccount } from "./support/accounts.ts";
+import { addTestAccount, PASSWORD } from "./support/accounts.ts";
 import { ai, call, close, configure, reset, start, stop, user } from "./support/bench.ts";
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -23,7 +23,10 @@ vi.mock("../src/integrations/kafka/kafka.ts", async (original) => {
 });
 
 const TITLES = JSON.stringify({ titles: ["Engineer"] });
-beforeEach(async () => { queue.fault = "none"; queue.sent.length = 0; await reset(); ai.answerWith(() => ({ text: TITLES })); });
+/** The result of the step cannot be saved for a while, for a reason that nobody knows. */
+const breakSaving = () => query("alter table user_search add constraint broken check (false) not valid");
+const repairSaving = () => query("alter table user_search drop constraint if exists broken");
+beforeEach(async () => { await repairSaving(); queue.fault = "none"; queue.sent.length = 0; await reset(); ai.answerWith(() => ({ text: TITLES })); });
 afterEach(stop);
 afterAll(close);
 
@@ -107,15 +110,14 @@ it("gives a step to another worker when the first one falls silent, and ignores 
 });
 
 it("tries again after a passing problem, and gives up after five attempts", async () => {
-  let refusing = true;
-  ai.answerWith(() => (refusing ? { status: 400 } : { text: TITLES }));
+  await breakSaving();
   await start();
   const id = await suggest();
   await vi.waitUntil(async () => (await read(id)).attempts >= 2, { timeout: 20_000, interval: 20 });
-  refusing = false;
+  await repairSaving();
   expect((await until(id, "done")).attempts).toBeGreaterThanOrEqual(2);
 
-  ai.answerWith(() => ({ status: 400 }));
+  await breakSaving();
   const failing = await suggest();
   expect(await until(failing, "failed")).toMatchObject({ attempts: 5, reason: expect.any(String) });
 
@@ -123,7 +125,7 @@ it("tries again after a passing problem, and gives up after five attempts", asyn
   const admin = await addTestAccount("Root", "admin");
   const failed = await call("GET", "/admin/steps/failed", undefined, admin);
   expect(failed.body).toEqual({ total: 1, steps: [{ id: failing, kind: "suggest_titles", account: "Asha", attempts: 5, error: expect.any(String), reason: null, trace: expect.any(String), failedAt: expect.any(String) }] });
-  ai.answerWith(() => ({ text: TITLES }));
+  await repairSaving();
   expect((await call("POST", `/admin/steps/${failing}/retry`, undefined, admin)).body.total).toBe(0);
   await until(failing, "done");
   expect((await call("POST", `/admin/steps/${failing}/retry`, undefined, admin)).status).toBe(409);
@@ -135,7 +137,7 @@ it("waits without using attempts while nothing can work, and continues when the 
   const id = await suggest();
   expect(await until(id, "waiting")).toMatchObject({ attempts: 0, reason: expect.stringMatching(/API key/) });
   ai.answerWith(() => ({ text: TITLES }));
-  await configure();
+  await call("PUT", "/settings/keys/custom", { key: "a-new-key", password: PASSWORD });
   expect(await until(id, "done")).toMatchObject({ attempts: 1 });
   expect(user.id).toBe(1);
 });

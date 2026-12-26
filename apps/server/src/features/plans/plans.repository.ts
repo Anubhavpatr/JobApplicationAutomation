@@ -29,7 +29,7 @@ export const writeSubscription = async (userId: number, readAt: Date, subscripti
   (await query(`update subscriptions set plan_id = $3, given = false, stripe_subscription = $4, status = $5, ends_at = $6, next_plan_id = $7, read_at = $2 where user_id = $1 and (read_at is null or read_at < $2) returning user_id`,
     [userId, readAt, plan, subscription.id, subscription.status, subscription.stopsAt, next])).length > 0;
 
-export const writeGiven = (userId: number, plan: number | null) => query(`insert into subscriptions(user_id, plan_id, given) values ($1, $2, $2 is not null)
+export const writeGiven = (userId: number, plan: number | null) => query(`insert into subscriptions(user_id, plan_id, given) values ($1, $2, $2::bigint is not null)
   on conflict (user_id) do update set plan_id = excluded.plan_id, given = excluded.given, status = 'none', ends_at = null, next_plan_id = null`, [userId, plan]);
 
 export const writePayment = (userId: number, { id, amount, currency, status, at }: NonNullable<StripeSubscription["invoice"]>) =>
