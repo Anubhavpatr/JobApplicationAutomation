@@ -18,9 +18,9 @@ export async function profileRoutes(app: FastifyInstance) {
     await service.addSkill(userOf(request), SkillInputSchema.parse(request.body).skill);
     return service.getProfile(userOf(request));
   });
-  app.post("/profile/resume", async (request) => {
+  app.post("/profile/resume", { config: { ai: true } }, async (request) => {
     const file = await request.file();
     if (!file) throw new UserFacingError("Choose a resume file to upload.");
-    return { profile: await service.readUploadedResume(userOf(request), file.filename, await file.toBuffer()) };
+    return service.startReadingResume(userOf(request), file.filename, await file.toBuffer());
   });
 }

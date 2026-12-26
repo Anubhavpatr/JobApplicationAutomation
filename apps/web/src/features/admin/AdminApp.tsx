@@ -1,14 +1,20 @@
 import { useLiveUpdates } from "@jobpilot/ui";
-import { BriefcaseBusiness, UserRound, Users, type LucideIcon } from "lucide-react";
+import { BriefcaseBusiness, History, Mail, Server, UserRound, Users, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ComponentType } from "react";
 import { AccountMenu } from "../../components/AccountMenu.tsx";
 import { forgetAccount } from "../../lib/api.ts";
 import { AccountGate } from "../account/AccountGate.tsx";
 import { AccountSection } from "../account/AccountSection.tsx";
+import { ActivityPage } from "./ActivityPage.tsx";
+import { EmailPage } from "./EmailPage.tsx";
+import { SystemPage } from "./SystemPage.tsx";
 import { UsersPage } from "./UsersPage.tsx";
 
 const PAGES: Record<string, { title: string; Icon: LucideIcon; Page: ComponentType }> = {
   users: { title: "Users", Icon: Users, Page: UsersPage },
+  email: { title: "Email", Icon: Mail, Page: EmailPage },
+  activity: { title: "Activity", Icon: History, Page: ActivityPage },
+  system: { title: "System", Icon: Server, Page: SystemPage },
   account: { title: "Your account", Icon: UserRound, Page: AccountPage },
 };
 function currentPage() {

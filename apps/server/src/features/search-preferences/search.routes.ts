@@ -9,8 +9,5 @@ export async function searchRoutes(app: FastifyInstance) {
     await service.savePreferences(userOf(request), SearchPreferencesSchema.parse(request.body));
     return service.getSearchView(userOf(request));
   });
-  app.post("/search/suggestions", async (request) => {
-    await service.askForTitles(userOf(request), { fresh: true });
-    return service.getSearchView(userOf(request));
-  });
+  app.post("/search/suggestions", { config: { ai: true } }, (request) => service.startSuggestingTitles(userOf(request)));
 }

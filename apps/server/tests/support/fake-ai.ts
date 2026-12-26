@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 
 export interface Received { path: string; headers: IncomingMessage["headers"]; body: any }
-type Reply = { status?: number; headers?: Record<string, string>; text?: string; stopReason?: string };
+type Reply = { status?: number; headers?: Record<string, string>; text?: string; stopReason?: string; /** Answers only after this. */ after?: Promise<unknown> };
 
 /** Speaks both the Claude and the OpenAI-compatible protocol, with replies chosen by each test. */
 export async function startFakeAi() {
@@ -14,6 +14,7 @@ export async function startFakeAi() {
     for await (const chunk of request) raw += chunk;
     received.push({ path: request.url ?? "", headers: request.headers, body: raw ? JSON.parse(raw) : undefined });
     const reply = replies.shift() ?? answer?.(raw) ?? { text: "{}" };
+    await reply.after;
     if (reply.status && reply.status >= 400) {
       response.writeHead(reply.status, { "content-type": "application/json", ...reply.headers });
       response.end(JSON.stringify({ type: "error", error: { type: "error", message: reply.text ?? "refused" } }));

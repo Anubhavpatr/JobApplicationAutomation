@@ -1,22 +1,30 @@
 import type { Me, Role } from "@jobpilot/contracts";
 import { Button } from "@jobpilot/ui";
 import { BriefcaseBusiness, LogOut } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Loading } from "../../components/Loading.tsx";
 import { useMe, useSignOut } from "./account.queries.ts";
 import { AuthenticatorSetup } from "./AuthenticatorSetup.tsx";
+import { LinkPage, readLink } from "./LinkPage.tsx";
 import { SetPasswordPage } from "./SetPasswordPage.tsx";
 import { CodeForm, SignInPage } from "./SignInPage.tsx";
 
 /** Shows the page only to a signed-in account of this kind that has nothing left to set up. */
 export function AccountGate({ role, children }: { role: Role; children(me: Me): ReactNode }) {
   const { data: me, error, refetch } = useMe();
+  const [link, setLink] = useState(readLink);
+  useEffect(() => {
+    const update = () => setLink(readLink());
+    addEventListener("hashchange", update);
+    return () => removeEventListener("hashchange", update);
+  }, []);
+  if (link) return <Narrow><LinkPage key={link.token} link={link} onDone={() => { history.replaceState(null, "", location.pathname); setLink(null); }} /></Narrow>;
   if (me === undefined) return <Narrow><Loading error={error} onRetry={refetch} /></Narrow>;
   if (!me) return <Narrow><SignInPage /></Narrow>;
   if (me.next) {
     return (
       <Narrow>
-        {me.next === "code" ? <CodeForm /> : me.next === "password" ? <SetPasswordPage /> : <AuthenticatorSetup required />}
+        {me.next === "code" ? <CodeForm /> : me.next === "password" ? <SetPasswordPage me={me} /> : <AuthenticatorSetup required />}
         <SignOut />
       </Narrow>
     );

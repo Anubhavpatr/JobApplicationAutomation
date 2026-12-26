@@ -4,13 +4,15 @@ import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { createServer } from "../src/app/server.ts";
 import { pool, query } from "../src/database/postgres/connection.ts";
 import { addTestAccount, PASSWORD, removeAccounts } from "./support/accounts.ts";
+import { runStep } from "./support/run-step.ts";
 import { startFakeAi } from "./support/fake-ai.ts";
 
 let app: FastifyInstance;
 let ai: Awaited<ReturnType<typeof startFakeAi>>;
 beforeAll(async () => { ai = await startFakeAi(); app = await createServer(); await app.ready(); });
 let headers: { host: string; cookie: string };
-beforeEach(async () => { ai.reset(); await removeAccounts(); ({ headers } = await addTestAccount()); });
+let id: number;
+beforeEach(async () => { ai.reset(); await removeAccounts(); ({ headers, id } = await addTestAccount()); });
 afterAll(async () => { await app.close(); await ai.stop(); await pool.end(); });
 
 async function call(method: "GET" | "PUT" | "DELETE", url: string, body?: object) {
@@ -27,6 +29,7 @@ function upload(name: string, content: string | Buffer) {
     ]),
   });
 }
+const read = async (name: string, content: string) => runStep(id, (await upload(name, content)).json().step);
 const useFakeAi = (url = ai.url) => call("PUT", "/settings", SettingsSchema.parse({ provider: "custom", customBaseUrl: url, models: { custom: "fake" } }));
 
 const RESUME = "Asha Rao, Pune, India. Software engineer at Example Pty Ltd since 2022. Built payment services in Java and SQL for 40 stores.";
@@ -46,7 +49,7 @@ it("does not let other websites show it in a frame", async () => {
 });
 
 it("reports both databases as healthy", async () => {
-  expect((await call("GET", "/health")).body).toEqual({ ok: true, postgres: true, vectorDatabase: true, cache: false });
+  expect((await call("GET", "/health")).body).toEqual({ ok: true, postgres: true, vectorDatabase: true, cache: false, queue: false });
 });
 
 it("refuses requests from other websites", async () => {
@@ -81,10 +84,10 @@ it("applies a provider change to the next request", async () => {
   const other = await startFakeAi();
   await useFakeAi();
   ai.replyWith({ text: JSON.stringify(READ) });
-  await upload("resume.txt", RESUME);
+  await read("resume.txt", RESUME);
   await useFakeAi(other.url);
   other.replyWith({ text: JSON.stringify(READ) });
-  await upload("resume.txt", RESUME);
+  await read("resume.txt", RESUME);
   expect([ai.received.length, other.received.length]).toEqual([1, 1]);
   await other.stop();
 });
@@ -92,7 +95,8 @@ it("applies a provider change to the next request", async () => {
 it("reads a resume without saving it, gives each role its own id, then saves corrections", async () => {
   await useFakeAi();
   ai.replyWith({ text: JSON.stringify(READ) });
-  const { profile } = (await upload("resume.txt", RESUME)).json();
+  const profile = await read("resume.txt", RESUME);
+  expect(await query("select input from steps where input is not null")).toEqual([]); // the text is not kept
   expect(ai.received[0].body.messages[1].content).toContain("Asha Rao");
   expect(new Set(profile.resume.experience.map((item: { id: string }) => item.id)).size).toBe(2);
   expect((await call("GET", "/profile")).body.saved).toBe(false);

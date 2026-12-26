@@ -1,6 +1,7 @@
 import type { SearchView } from "@jobpilot/contracts";
-import { Button, Notice } from "@jobpilot/ui";
+import { Button } from "@jobpilot/ui";
 import { Plus, Sparkles } from "lucide-react";
+import { StepProgress } from "../../components/StepProgress.tsx";
 import { useSuggestTitles } from "./jobs.queries.ts";
 import { includes, PhraseList } from "./PhraseList.tsx";
 
@@ -22,8 +23,8 @@ export function TitleChoice({ view, onChange }: { view: SearchView; onChange(tit
               </button>
             ))}
           </div>
-          <Button icon={Sparkles} busy={suggest.isPending} onClick={() => suggest.mutate()}>Suggest again with AI</Button>
-          {suggest.error && <Notice kind="bad">{suggest.error.message}</Notice>}
+          <Button icon={Sparkles} busy={suggest.working} onClick={() => suggest.start(undefined)}>Suggest again with AI</Button>
+          <StepProgress work={suggest} working="Looking for titles that fit your resume." />
         </div>
       ) : <p className="text-sm text-muted">Save your resume in <a href="#/profile" className="text-accent underline">Profile</a> to get suggested titles and match scores.</p>}
     </div>

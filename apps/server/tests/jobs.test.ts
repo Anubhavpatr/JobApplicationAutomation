@@ -10,6 +10,7 @@ import { searchPlaces } from "../src/features/places/place-index.ts";
 import { suggestTitlesForNewResume } from "../src/features/search-preferences/search.service.ts";
 import { addStarterCompanies, checkAllSources, checkDueSources } from "../src/features/sources/sources.service.ts";
 import { addTestAccount, removeAccounts, type TestAccount } from "./support/accounts.ts";
+import { runWaitingSteps } from "./support/run-step.ts";
 import { startFakeAi } from "./support/fake-ai.ts";
 
 // Compares texts by shared words. The real model is a download, and its quality is not what these tests check.
@@ -208,19 +209,18 @@ it("suggests titles for a new resume without touching the confirmed ones", async
   await call("PUT", "/settings", SettingsSchema.parse({ provider: "custom", customBaseUrl: ai.url, models: { custom: "fake" } }));
   await prefer({ titles: ["My own title"] });
   ai.replyWith({ text: JSON.stringify({ titles: ["Backend engineer", "software ENGINEER"] }) });
-  await call("PUT", "/profile", profile(["Java"])); await suggestTitlesForNewResume(user.id);
+  await call("PUT", "/profile", profile(["Java"])); await suggestTitlesForNewResume(user.id); await runWaitingSteps(user.id);
   const { body } = await call("GET", "/search");
   expect(body.suggestedTitles).toEqual(["Backend engineer", "software ENGINEER"]);
   expect(body.preferences.titles).toEqual(["My own title"]);
   expect(JSON.stringify(ai.received)).not.toContain("Asha Rao"); // names are not needed for this
-  await suggestTitlesForNewResume(user.id);
+  await suggestTitlesForNewResume(user.id); await runWaitingSteps(user.id);
   expect(ai.received).toHaveLength(1);
 
-  const silent = vi.spyOn(console, "warn").mockImplementation(() => undefined);
   ai.replyWith({ status: 400 });
   await call("PUT", "/profile", profile(["Java"], "Data analyst")); await suggestTitlesForNewResume(user.id);
+  await expect(runWaitingSteps(user.id)).rejects.toThrow();
   expect((await call("GET", "/search")).body.suggestedTitles).toEqual(["Data analyst"]);
-  silent.mockRestore();
 });
 
 it("keeps the choices and scores of two users apart", async () => {

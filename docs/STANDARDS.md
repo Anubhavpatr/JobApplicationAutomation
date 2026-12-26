@@ -23,6 +23,7 @@ Applied to this project:
 | --- | --- | --- |
 | Job boards | Greenhouse, Lever, Ashby | Yes: one interface, one module each |
 | AI providers | Claude, Gemini, Groq, custom | Yes: one interface. Gemini, Groq and custom share one OpenAI-compatible implementation |
+| Queue | Kafka | No: used directly |
 | Main database | Postgres | No: use it directly |
 | Vector database | Qdrant | No: use it directly |
 | Cache | Redis | No: use it directly |

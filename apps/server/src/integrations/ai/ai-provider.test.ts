@@ -14,7 +14,7 @@ const request = { model: "test-model", schema: z.object({ city: z.string() }), s
 
 // Every implementation must pass the same tests.
 describe.each<[string, (connection: AiConnection) => AiProvider]>([["claude", claude], ["openAiCompatible", openAiCompatible]])("%s", (_, connect) => {
-  const provider = () => connect({ apiKey: "test-key", baseUrl: ai.url });
+  const provider = () => connect({ name: "test", apiKey: "test-key", baseUrl: ai.url });
 
   it("returns checked data and sends the key, model, instructions and input", async () => {
     ai.replyWith({ text: '{"city":"Pune"}' });
@@ -52,7 +52,7 @@ describe.each<[string, (connection: AiConnection) => AiProvider]>([["claude", cl
     expect((await provider().listModels()).toSorted()).toEqual(["model-a", "model-b"]);
   });
   it("explains when the provider cannot be reached", async () => {
-    await expect(connect({ apiKey: "k", baseUrl: "http://127.0.0.1:9" }).listModels()).rejects.toThrow(/Could not reach/);
+    await expect(connect({ name: "test", apiKey: "k", baseUrl: "http://127.0.0.1:9" }).listModels()).rejects.toThrow(/Could not reach/);
   });
 });
 

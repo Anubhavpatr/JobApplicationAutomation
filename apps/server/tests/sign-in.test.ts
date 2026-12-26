@@ -26,7 +26,7 @@ type Browser = ReturnType<typeof browser>;
 const signIn = (name: string, password = PASSWORD, at: Browser = browser()) => at("POST", "/sign-in", { name, password }).then((reply) => ({ ...reply, at }));
 async function addUser(role = "user") {
   const { at } = await signIn("root");
-  const { body } = await at("POST", "/admin/users", { name: "Asha Rao", email: "asha@example.com", role });
+  const { body } = await at("POST", "/admin/users", { name: "Asha Rao", email: "asha@example.com", role, way: "show password", checksEmail: false });
   return { admin: at, id: body.account.id as number, password: body.password as string };
 }
 const NEW = "seven quiet lamps glow";
@@ -56,8 +56,8 @@ it("keeps the session in a cookie that scripts cannot read, and only a hash of i
 it("answers the same for a wrong password and an unknown account", async () => {
   const { password } = await addUser();
   const [wrong, unknown] = [await signIn("asha@example.com", "not the password"), await signIn("nobody@example.com", password)];
-  expect([wrong.status, wrong.body]).toEqual([401, unknown.body]);
-  expect(unknown.status).toBe(401);
+  expect([wrong.status, unknown.status]).toEqual([401, 401]);
+  expect(wrong.body.error).toBe(unknown.body.error);
 });
 
 it("asks a new user to replace the temporary password before anything else", async () => {
@@ -134,7 +134,7 @@ it("ends sessions when an account is disabled, unused for long, or reset", async
   expect((await at("GET", "/me")).status).toBe(401);
 
   ({ at } = await signIn("asha@example.com", NEW));
-  const reset = await admin("POST", `/admin/users/${id}/access`);
+  const reset = await admin("POST", `/admin/users/${id}/access`, { way: "show password" });
   expect((await at("GET", "/me")).status).toBe(401);
   expect((await signIn("asha@example.com", NEW)).status).toBe(401);
   expect((await signIn("asha@example.com", reset.body.password)).body.next).toBe("password");

@@ -438,7 +438,7 @@ Each step inside Preparing, and other AI work such as reading a resume, has its 
 | Status | Meaning | Next |
 | --- | --- | --- |
 | Pending | Saved, not yet in the queue | Published |
-| Published | In the queue | Processing |
+| Published | In the queue | Processing, Pending (if the queue lost it) |
 | Processing | A worker is on it | Done, Retrying, Waiting, Failed |
 | Retrying | A temporary error, tried again after a pause | Processing, Failed |
 | Waiting | Needs a plan, a working provider or the user | Pending |

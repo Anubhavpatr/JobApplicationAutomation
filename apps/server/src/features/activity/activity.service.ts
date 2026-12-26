@@ -11,3 +11,6 @@ export async function recordActivity(kind: ActivityKind, { by, about, detail = "
   log.info("Recorded", { reason: kind, account: by ?? about });
   await repository.addActivity(kind, by ?? null, about ?? by ?? null, detail);
 }
+
+const PAGE_SIZE = 50;
+export const listActivity = async ({ page, kind }: { page: number; kind?: ActivityKind }) => ({ pageSize: PAGE_SIZE, ...(await repository.listActivity(kind, page, PAGE_SIZE)) });

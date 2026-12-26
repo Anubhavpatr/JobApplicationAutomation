@@ -3,10 +3,15 @@ import type { FilledForm, FillInstruction, FormField, PageOutcome, PreparedForm 
 import type * as engine from "@jobpilot/form-engine";
 import { build } from "esbuild";
 import type { Browser, Page } from "playwright-core";
+import { closeChrome, withChrome } from "./shared-chrome.ts";
+import { withLimit } from "./time-limit.ts";
 import { callService } from "../../tracing/call-service.ts";
 
 const OPEN_TIMEOUT_MS = 45_000;
 const ACTION_TIMEOUT_MS = 20_000;
+/** Filling a long form takes a while, because each choice is made as a person would. */
+const ENGINE_TIMEOUT_MS = 3 * 60_000;
+const CLOSE_TIMEOUT_MS = 15_000;
 
 declare global { var jobPilotForm: typeof engine }
 
@@ -35,32 +40,41 @@ export interface FormPage {
   close(): Promise<void>;
 }
 
+/** Opens a form in the shared Chrome for one task, and closes it afterwards. */
+export const withForm = <T>(url: string, task: (form: FormPage) => Promise<T>): Promise<T> => withChrome(async (browser) => {
+  const form = await openForm(browser, url);
+  try { return await task(form); } finally { await form.close(); }
+});
+
 /** Opens an application form in its own session, so parallel workers cannot affect each other. */
 export async function openForm(browser: Browser, url: string): Promise<FormPage> {
-  const context = await browser.newContext({ viewport: { width: 1100, height: 900 } });
+  const context = await withLimit(ACTION_TIMEOUT_MS * 2, "open session", browser.newContext({ viewport: { width: 1100, height: 900 } }));
+  // If it cannot be closed, Chrome itself hangs. The next form then gets a new one.
+  const close = () => withLimit(CLOSE_TIMEOUT_MS, "close session", context.close()).catch(() => closeChrome());
   try {
     context.setDefaultTimeout(ACTION_TIMEOUT_MS);
     // Added to every page, so it is also there on the page that follows Submit.
     await context.addInitScript({ content: await engineScript() });
-    const page = await context.newPage();
+    const page = await withLimit(ACTION_TIMEOUT_MS * 2, "open page", context.newPage());
     await callService({ service: "form page", operation: "open", timeoutMs: OPEN_TIMEOUT_MS + 5_000 }, () => page.goto(url, { timeout: OPEN_TIMEOUT_MS, waitUntil: "domcontentloaded" }));
     let earlierThanks: string[] = []; // kept here, because Submit can lead to another page
+    const answer = <T>(what: string, task: Promise<T>) => withLimit(ENGINE_TIMEOUT_MS, what, task);
     return {
       page,
-      read: () => page.evaluate(() => jobPilotForm.readForm()),
-      fill: (instructions) => page.evaluate((list) => jobPilotForm.fillForm(list), instructions),
-      fillPrepared: (prepared) => page.evaluate((approved) => jobPilotForm.fillPrepared(approved), prepared),
-      outcome: () => page.evaluate((earlier) => jobPilotForm.readOutcome(earlier), earlierThanks),
-      findSubmitProblems: () => page.evaluate(() => jobPilotForm.findSubmitProblems()),
+      read: () => answer("read", page.evaluate(() => jobPilotForm.readForm())),
+      fill: (instructions) => answer("fill", page.evaluate((list) => jobPilotForm.fillForm(list), instructions)),
+      fillPrepared: (prepared) => answer("fillPrepared", page.evaluate((approved) => jobPilotForm.fillPrepared(approved), prepared)),
+      outcome: () => answer("outcome", page.evaluate((earlier) => jobPilotForm.readOutcome(earlier), earlierThanks)),
+      findSubmitProblems: () => answer("findSubmitProblems", page.evaluate(() => jobPilotForm.findSubmitProblems())),
       submit: async () => {
-        earlierThanks = await page.evaluate(() => jobPilotForm.rememberForm());
-        await page.evaluate(() => { jobPilotForm.findSubmitButton()!.click(); });
+        earlierThanks = await answer("submit", page.evaluate(() => jobPilotForm.rememberForm()));
+        await answer("submit", page.evaluate(() => { jobPilotForm.findSubmitButton()!.click(); }));
       },
       screenshot: () => page.screenshot({ fullPage: true, type: "jpeg", quality: 70 }),
-      close: () => context.close(),
+      close,
     };
   } catch (error) {
-    await context.close();
+    await close();
     throw error;
   }
 }

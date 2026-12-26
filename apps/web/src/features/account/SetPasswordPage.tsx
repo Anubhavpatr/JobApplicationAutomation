@@ -1,18 +1,32 @@
-import { NewPasswordSchema, SHORTEST_PASSWORD } from "@jobpilot/contracts";
+import { type Me, NewPasswordSchema, SHORTEST_PASSWORD } from "@jobpilot/contracts";
 import { Button, Notice } from "@jobpilot/ui";
-import { KeyRound } from "lucide-react";
+import { KeyRound, Mail } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { TextField } from "../../components/TextField.tsx";
-import { useChangePassword } from "./account.queries.ts";
+import { useChangePassword, useRequestLink } from "./account.queries.ts";
 
 /** Replaces a temporary password. Nothing else works until then. */
-export function SetPasswordPage() {
+export function SetPasswordPage({ me }: { me: Me }) {
   const change = useChangePassword();
+  if (me.checksEmail && me.email) return <div className="grid gap-4"><h1 className="text-2xl font-semibold">Choose your password</h1><p>Your password was only temporary.</p><SendLink email={me.email} /></div>;
   return (
     <div className="grid gap-4">
       <h1 className="text-2xl font-semibold">Choose your password</h1>
       <p>Your password was only temporary. Choose your own to continue.</p>
       <NewPasswordForm busy={change.isPending} error={change.error} onPassword={(password) => change.mutate({ password })} />
+    </div>
+  );
+}
+
+/** For accounts that change their password only by email. */
+export function SendLink({ email }: { email: string }) {
+  const request = useRequestLink();
+  if (request.isSuccess) return <Notice kind="good">{`A link is on its way to ${email}. It works for 1 hour.`}</Notice>;
+  return (
+    <div className="grid justify-items-start gap-3">
+      <p>You choose a password through a link that is sent to {email}.</p>
+      <Button primary icon={Mail} busy={request.isPending} onClick={() => request.mutate(email)}>Send me a link</Button>
+      {request.error && <Notice kind="bad">{request.error.message}</Notice>}
     </div>
   );
 }

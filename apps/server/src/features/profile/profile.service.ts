@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import { emptyProfile, ExperienceSchema, FactsSchema, ProjectSchema, ResumeSchema, type Profile, type Resume } from "@jobpilot/contracts";
+import { emptyProfile, ExperienceSchema, FactsSchema, ProjectSchema, ResumeSchema, type Profile, type Resume, type StartedStep } from "@jobpilot/contracts";
 import { z } from "zod";
 import { UserFacingError } from "../../errors/user-facing-error.ts";
 import { publish } from "../../live-updates/live-updates.ts";
 import { askAi } from "../ai/ai.service.ts";
+import { getSelectedAi } from "../settings/settings.service.ts";
+import { startStep } from "../steps/steps.service.ts";
 import * as repository from "./profile.repository.ts";
 import { readResumeFile } from "./resume-file.ts";
 
@@ -55,9 +57,15 @@ export async function addSkill(userId: number, skill: string) {
   await saveProfile(userId, { ...profile, resume: { ...profile.resume, skills: [...profile.resume.skills, skill] } });
 }
 
-/** Reads a resume into a profile for the user to check. Nothing is saved until they save it. */
-export async function readUploadedResume(userId: number, fileName: string, data: Buffer): Promise<Profile> {
+/** Starts reading an uploaded resume. The step gives a profile for the user to check. */
+export async function startReadingResume(userId: number, fileName: string, data: Buffer): Promise<StartedStep> {
   const text = await readResumeFile(fileName, data);
+  await getSelectedAi(userId); // explains a missing key at once
+  return startStep({ kind: "read_resume", userId, input: { text } });
+}
+
+/** Turns the text of a resume into a profile. Nothing is saved until the user saves it. */
+export async function readResumeText(userId: number, text: string): Promise<Profile> {
   const read = await askAi(userId, { schema: ReadResumeSchema, system: INSTRUCTIONS, input: text });
   return {
     facts: read.facts,

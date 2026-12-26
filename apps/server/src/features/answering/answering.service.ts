@@ -35,7 +35,7 @@ export const keepReviewed = (fields: FormField[], reviewed: Answer[]) => reviewe
 });
 
 /** Chooses each answer in the order of section 4 of the spec. Whatever is required and still unknown goes to the user. */
-export async function chooseAnswers(userId: number, fields: FormField[], job: ApplicationJob, { facts, resume }: Profile, coverLetter: () => Promise<string | undefined>): Promise<Chosen> {
+export async function chooseAnswers(userId: number, fields: FormField[], job: ApplicationJob, { facts, resume }: Profile, coverLetter: string | undefined): Promise<Chosen> {
   const employers = resume.experience.map(({ company }) => company);
   const answers = new Map<string, Answer>();
   const suggestions = new Map<string, string>();
@@ -43,8 +43,7 @@ export async function chooseAnswers(userId: number, fields: FormField[], job: Ap
   const add = (field: FormField, answer: Omit<Answer, "key">) => answers.set(field.key, { key: field.key, ...answer });
 
   for (const field of unanswered(takesLetterText)) {
-    const text = await coverLetter();
-    const letter = text && fitToField([text], field);
+    const letter = coverLetter && fitToField([coverLetter], field);
     if (letter) add(field, { values: letter, source: "cover_letter" });
     else if (!field.required) add(field, { values: [], source: "blank" });
   }

@@ -2,10 +2,18 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type pg from "pg";
 import { pool } from "./connection.ts";
 
-const current = new AsyncLocalStorage<pg.PoolClient>();
+interface Transaction { client: pg.PoolClient; last: Promise<unknown> }
+const current = new AsyncLocalStorage<Transaction>();
 
-/** The connection of the transaction that is open in the running code, if there is one. */
+/** The transaction that is open in the running code, if there is one. */
 export const openTransaction = () => current.getStore();
+
+/** One after another, because a connection does one thing at a time, and some callers do not wait for the result. */
+export function queryInside(transaction: Transaction, sql: string, values: unknown[]): Promise<pg.QueryResult> {
+  const result = transaction.last.then(() => transaction.client.query(sql, values));
+  transaction.last = result.catch(() => undefined);
+  return result;
+}
 
 /**
  * Runs several changes together: all of them happen, or none. Every `query` inside takes part by itself, also in other
@@ -17,7 +25,9 @@ export async function inTransaction<T>(task: () => Promise<T>): Promise<T> {
   let broken: Error | undefined;
   try {
     await client.query("begin");
-    const result = await current.run(client, task);
+    const transaction: Transaction = { client, last: Promise.resolve() };
+    const result = await current.run(transaction, task);
+    await transaction.last;
     await client.query("commit");
     return result;
   } catch (error) {

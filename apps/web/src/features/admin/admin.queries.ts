@@ -1,5 +1,5 @@
-import { AccountListSchema, TemporaryPasswordSchema, type NewAccount } from "@jobpilot/contracts";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AccountListSchema, ActivityListSchema, type ActivityKind, DoneSchema, EmailViewSchema, FailedStepListSchema, GivenAccessSchema, SystemSettingsSchema, type AccessWay, type EmailSettings, type NewAccount, type SystemSettings } from "@jobpilot/contracts";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
 import { api } from "../../lib/api.ts";
 
@@ -12,14 +12,46 @@ function useListChange<Input>(mutationFn: (input: Input) => Promise<AccountList>
   const queries = useQueryClient();
   return useMutation({ mutationFn, onSuccess: (list) => queries.setQueryData(KEY, list) });
 }
-/** Gives a password that is shown once, so the list is loaded again separately. */
-function usePasswordFor<Input>(path: (input: Input) => string, body: (input: Input) => unknown) {
+/** May give a password or link that is shown once, so the list is loaded again separately. */
+function useAccessFor<Input>(path: (input: Input) => string, body: (input: Input) => unknown) {
   const queries = useQueryClient();
-  return useMutation({ mutationFn: (input: Input) => api(path(input), TemporaryPasswordSchema, { method: "POST", body: body(input) }), gcTime: 0, onSuccess: () => queries.invalidateQueries({ queryKey: KEY }) });
+  return useMutation({ mutationFn: (input: Input) => api(path(input), GivenAccessSchema, { method: "POST", body: body(input) }), gcTime: 0, onSuccess: () => queries.invalidateQueries({ queryKey: KEY }) });
 }
 
-export const useAddUser = () => usePasswordFor(() => "/admin/users", (input: NewAccount) => input);
-export const useResetAccess = () => usePasswordFor((id: number) => `/admin/users/${id}/access`, () => undefined);
+export const useAddUser = () => useAccessFor(() => "/admin/users", (input: NewAccount) => input);
+export const useResetAccess = () => useAccessFor(({ id }: { id: number; way: AccessWay }) => `/admin/users/${id}/access`, ({ way }) => ({ way }));
 export const useChangeUser = () => useListChange(({ id, name, email }: { id: number; name: string; email: string }) => api(`/admin/users/${id}`, AccountListSchema, { method: "PUT", body: { name, email } }));
 export const useEnableUser = () => useListChange(({ id, enabled }: { id: number; enabled: boolean }) => api(`/admin/users/${id}/state`, AccountListSchema, { method: "PUT", body: { enabled } }));
+export const useSetEmailCheck = () => useListChange(({ id, checksEmail }: { id: number; checksEmail: boolean }) => api(`/admin/users/${id}/email-check`, AccountListSchema, { method: "PUT", body: { checksEmail } }));
+export const useDeleteUser = () => useListChange(({ id, password }: { id: number; password: string }) => api(`/admin/users/${id}/delete`, AccountListSchema, { method: "POST", body: { password } }));
 export const useEndSessions = () => useListChange((id: number) => api(`/admin/users/${id}/sessions`, AccountListSchema, { method: "DELETE" }));
+
+const FAILED = ["failed-steps"];
+export const useFailedSteps = () => useQuery({ queryKey: FAILED, queryFn: () => api("/admin/steps/failed", FailedStepListSchema), refetchOnWindowFocus: "always" });
+export function useRetryStep() {
+  const queries = useQueryClient();
+  return useMutation({ mutationFn: (id: number) => api(`/admin/steps/${id}/retry`, FailedStepListSchema, { method: "POST" }), onSuccess: (list) => queries.setQueryData(FAILED, list) });
+}
+
+const EMAIL = ["email"];
+export const useEmail = () => useQuery({ queryKey: EMAIL, queryFn: () => api("/admin/email", EmailViewSchema) });
+export function useSaveEmail() {
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { settings: EmailSettings; password?: string } | null) => api("/admin/email", EmailViewSchema, body ? { method: "PUT", body } : { method: "DELETE" }),
+    onSuccess: (view) => queries.setQueryData(EMAIL, view),
+  });
+}
+export const useTestEmail = () => useMutation({ mutationFn: (to: string) => api("/admin/email/test", DoneSchema, { method: "POST", body: { to } }) });
+
+export const useActivity = (page: number, kind: ActivityKind | "") => useQuery({
+  queryKey: ["activity", page, kind], queryFn: () => api(`/admin/activity?${new URLSearchParams({ page: String(page), ...(kind ? { kind } : {}) })}`, ActivityListSchema),
+  placeholderData: keepPreviousData, refetchOnWindowFocus: "always",
+});
+
+const SYSTEM = ["settings", "system"]; // the backend announces changes of settings
+export const useSystemSettings = () => useQuery({ queryKey: SYSTEM, queryFn: () => api("/admin/system", SystemSettingsSchema) });
+export function useSaveSystemSettings() {
+  const queries = useQueryClient();
+  return useMutation({ mutationFn: (body: SystemSettings) => api("/admin/system", SystemSettingsSchema, { method: "PUT", body }), onSuccess: (saved) => queries.setQueryData(SYSTEM, saved) });
+}

@@ -9,6 +9,7 @@ import { qdrant } from "../src/database/qdrant/connection.ts";
 import { connectRedis, disconnectRedis, redis } from "../src/database/redis/connection.ts";
 import { askAi, askAiEach, prepareStoredAnswers } from "../src/features/ai/ai.service.ts";
 import { addTestAccount, removeAccounts, type TestAccount } from "./support/accounts.ts";
+import { runStep } from "./support/run-step.ts";
 import { startFakeAi } from "./support/fake-ai.ts";
 
 // Every text gets the same vector, so all questions look alike and only the other checks can tell them apart.
@@ -131,7 +132,8 @@ it("suggests titles anew when asked", async () => {
   ai.replyWith({ text: '{"titles":["Engineer"]}' }, { text: '{"titles":["Developer"]}' });
   for (const title of ["Engineer", "Developer"]) {
     const response = await app.inject({ method: "POST", url: "/api/search/suggestions", headers: user.headers });
-    expect(response.json().suggestedTitles).toEqual([title]);
+    await runStep(user.id, response.json().step);
+    expect((await app.inject({ method: "GET", url: "/api/search", headers: user.headers })).json().suggestedTitles).toEqual([title]);
   }
 });
 

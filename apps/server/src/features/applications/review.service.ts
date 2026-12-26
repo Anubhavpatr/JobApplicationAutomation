@@ -1,7 +1,9 @@
 import { takesLetter, type AnswerEdit, type ApplicationDetail, type LetterEdit, type OutcomeInput } from "@jobpilot/contracts";
+import { inTransaction } from "../../database/postgres/transaction.ts";
 import { UserFacingError } from "../../errors/user-facing-error.ts";
 import { publish } from "../../live-updates/live-updates.ts";
 import { fitToField } from "../questions/questions.rules.ts";
+import { startPreparing } from "./preparing.service.ts";
 import * as repository from "./applications.repository.ts";
 import { getApplication } from "./applications.service.ts";
 
@@ -32,7 +34,10 @@ export async function editAnswer(userId: number, id: number, { key, values, upda
   if (!fitted) throw new UserFacingError(field.options.length ? "Choose from the options that the form offers." : `The form allows at most ${field.maxLength} characters.`);
   if (field.required && !fitted.length) throw new UserFacingError("The form requires an answer to this question.");
   const edited = answers.map((answer) => (answer.key === key ? { key, values: fitted, source: fitted.length ? "user" as const : "blank" as const } : answer));
-  if (!(await repository.prepareAgain(userId, id, updatedAt, { answers: edited }, `You changed the answer to "${field.label}"`))) throw outdated();
+  await inTransaction(async () => {
+    if (!(await repository.prepareAgain(userId, id, updatedAt, { answers: edited }, `You changed the answer to "${field.label}"`))) throw outdated();
+    await startPreparing(userId, [id], "fill_form");
+  });
   changed(userId);
 }
 
@@ -40,7 +45,10 @@ export async function editLetter(userId: number, id: number, { text, send, updat
   const { fields, coverLetter } = await readReviewed(userId, id, updatedAt);
   if (!send && fields.some((field) => field.required && takesLetter(field))) throw new UserFacingError("This form requires a cover letter.");
   const message = !send ? "You chose not to send the cover letter" : text !== coverLetter ? "You changed the cover letter" : "You chose to send the cover letter";
-  if (!(await repository.prepareAgain(userId, id, updatedAt, { letter: { text, send, changed: text !== coverLetter } }, message))) throw outdated();
+  await inTransaction(async () => {
+    if (!(await repository.prepareAgain(userId, id, updatedAt, { letter: { text, send, changed: text !== coverLetter } }, message))) throw outdated();
+    await startPreparing(userId, [id], "print_documents"); // the letter can also be an answer, so the answers follow
+  });
   changed(userId);
 }
 

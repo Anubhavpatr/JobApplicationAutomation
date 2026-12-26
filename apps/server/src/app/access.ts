@@ -35,7 +35,7 @@ export function refusal(access: Access | undefined, { before = [], extension = f
 }
 
 /** Prepares the server: every request is decided here, and it does not start if an endpoint is in no group. */
-export function guardEndpoints(app: FastifyInstance) {
+export function guardEndpoints(app: FastifyInstance, secondsToWait: (request: FastifyRequest) => Promise<number | undefined>) {
   const forgotten: string[] = [];
   const routes: { method: unknown; url: string; config?: { access?: Access } }[] = [];
   app.decorate("endpoints", []);
@@ -53,6 +53,8 @@ export function guardEndpoints(app: FastifyInstance) {
     const { access, ...options } = request.routeOptions.config;
     const token = access === "public" ? undefined : readToken(request);
     request.account = token ? await findSignedIn(token) : undefined;
+    const wait = await secondsToWait(request);
+    if (wait) return reply.code(429).header("retry-after", wait).send({ error: `Too many requests. Try again in ${wait} seconds.` });
     const refused = refusal(access, options, request.account);
     if (!refused) return;
     if (request.account && refused.status === 403 && !request.account.next) await recordActivity("access refused", { by: request.account.id, detail: `${request.method} ${request.routeOptions.url}` });

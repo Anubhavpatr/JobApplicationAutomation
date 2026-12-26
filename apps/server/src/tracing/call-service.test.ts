@@ -6,9 +6,11 @@ import { traced } from "./context.ts";
 import { registry } from "./metrics.ts";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); registry.resetMetrics(); });
-const measured = async () => ((await registry.getSingleMetric("jobpilot_call_seconds")!.get()).values
-  as { metricName?: string; labels: { outcome: string }; value: number }[])
-  .filter(({ metricName }) => metricName?.endsWith("_count")).map(({ labels, value }) => [labels.outcome, value]);
+async function measured() {
+  const { values } = await registry.getSingleMetric("jobpilot_call_seconds")!.get();
+  return (values as { metricName?: string; labels: { outcome: string }; value: number }[])
+    .filter(({ metricName }) => metricName?.endsWith("_count")).map(({ labels, value }) => [labels.outcome, value]);
+}
 const call = { service: "test", operation: "try" };
 
 it("measures each outcome", async () => {

@@ -19,7 +19,10 @@ export const EmailChangeSchema = ConfirmSchema.extend({ email: Email });
 
 /** `current` is not needed while a temporary password is being replaced, because the user has just signed in with it. */
 export const PasswordChangeSchema = z.object({ current: z.string().max(LONGEST_PASSWORD).default(""), password: NewPasswordSchema });
-export const LinkPasswordSchema = z.object({ token: z.string().min(20).max(200), password: NewPasswordSchema });
+const Token = z.string().min(20).max(200);
+export const LinkPasswordSchema = z.object({ token: Token, password: NewPasswordSchema });
+export const LinkSchema = z.object({ token: Token });
+export const LinkRequestSchema = z.object({ email: Email });
 
 /** What a signed-in browser may know about its account, and what it still has to do before anything else works. */
 export const MeSchema = z.object({
@@ -40,13 +43,24 @@ export const AccountSchema = z.object({
 export type Account = z.infer<typeof AccountSchema>;
 export const AccountListSchema = z.object({ accounts: z.array(AccountSchema) });
 
-export const NewAccountSchema = z.object({ role: RoleSchema.default("user"), name: z.string().trim().min(1, "Enter a name").max(120), email: Email });
+/** How the first password reaches someone: by email, or shown to the admin once to pass on in person. */
+export const ACCESS_WAYS = ["email link", "email password", "show link", "show password"] as const;
+const AccessWay = z.enum(ACCESS_WAYS);
+export type AccessWay = z.infer<typeof AccessWay>;
+export const AccessInputSchema = z.object({ way: AccessWay });
+
+export const NewAccountSchema = z.object({
+  role: RoleSchema.default("user"), name: z.string().trim().min(1, "Enter a name").max(120), email: Email, way: AccessWay,
+  /** Whether the password is changed only through a link sent by email. */
+  checksEmail: z.boolean().default(true),
+});
+export const EmailCheckSchema = z.object({ checksEmail: z.boolean() });
 export type NewAccount = z.infer<typeof NewAccountSchema>;
 export const AccountChangeSchema = z.object({ name: NewAccountSchema.shape.name, email: Email });
 export const AccountStateSchema = z.object({ enabled: z.boolean() });
 
-/** The password is shown to the admin once, to pass on in person. */
-export const TemporaryPasswordSchema = z.object({ account: AccountSchema, password: z.string() });
-export type TemporaryPassword = z.infer<typeof TemporaryPasswordSchema>;
+/** A password or link is shown to the admin once. Both are null if an email is on its way. */
+export const GivenAccessSchema = z.object({ account: AccountSchema, password: z.string().nullable(), link: z.string().nullable() });
+export type GivenAccess = z.infer<typeof GivenAccessSchema>;
 
 export const DoneSchema = z.object({ done: z.literal(true) });

@@ -39,11 +39,11 @@ Monitoring (Auth):  logs         --> Loki       --+--> Grafana
 | HTTP server | Fastify 5 | Proposed | Small, typed, with official WebSocket, upload and static-file plugins |
 | Live updates | WebSocket (`@fastify/websocket`) | Chosen | Pushes new questions and status changes to the dashboard and extension |
 | Validation | Zod 4 | Proposed | Checks API input and AI output with the same schemas |
-| Job queue | Postgres row locking (`FOR UPDATE SKIP LOCKED`) | Proposed | Safe parallel claiming, stored with the application records so a crash loses nothing. With Auth, AI work moves to Kafka and submitting stays here |
+| Job queue | Postgres row locking (`FOR UPDATE SKIP LOCKED`) | Proposed | Safe parallel claiming, stored with the application records so a crash loses nothing. Used for submitting. All other slow work goes through Kafka |
 | Parallel work | Pool of concurrent workers, adjustable in the dashboard | Proposed | Each worker drives its own browser context. The work is mostly waiting on pages, so async workers suit it better than CPU threads |
-| Queue for AI work (Auth) | Kafka 4 in Docker, one server without ZooKeeper | Kafka chosen, version proposed | Absorbs spikes, and AI workers can be added without changing code |
-| Reliable hand-over (Auth) | Transactional outbox in Postgres | Chosen | A change and its message are saved together, with no network call inside the transaction |
-| Kafka client (Auth) | `@confluentinc/kafka-javascript` 1.11 | Proposed | Maintained. The better-known `kafkajs` has had no release since 2023 |
+| Queue for AI and form work | Kafka 4.4 in Docker, one server without ZooKeeper | Kafka chosen, version proposed | Absorbs spikes, and AI workers can be added without changing code |
+| Reliable hand-over | Transactional outbox in Postgres | Chosen | A change and its message are saved together, with no network call inside the transaction |
+| Kafka client | `@confluentinc/kafka-javascript` 1.11 | Proposed | Maintained. The better-known `kafkajs` has had no release since 2023 |
 | Resume reading | `unpdf` for PDF, `mammoth` for DOCX | Proposed | Both run locally |
 | Resume PDF output | HTML printed to PDF by Chrome | Proposed | Reuses the browser the workers already need |
 
@@ -68,6 +68,8 @@ another project on the development machine uses it.
 | Password hashing | Argon2id, through `argon2` 0.45 | Hashing chosen, product proposed | Slow and memory-hard by design, so stolen hashes are hard to guess |
 | Sessions | Random token in a secure cookie, its hash in Postgres | Proposed | Can be ended at once, which signed tokens cannot |
 | Authenticator codes | `otplib` 13 | Authenticator app chosen, library proposed | Works with every common authenticator app |
+| Cookies | `@fastify/cookie` 11 | Proposed | Reads and sets the session cookie |
+| Picture for the authenticator app | `qrcode` 1.5 | Proposed | Drawn in the browser, so the secret goes nowhere else |
 | Rate limiting | `@fastify/rate-limit` 11 for requests, Postgres for sign-in attempts | Proposed | Sign-in limits must hold when Redis is empty |
 | Email | SMTP and secure SMTP, through `nodemailer` 11 | SMTP chosen, library proposed | Works with any mail provider |
 | Payment | Stripe's own payment page, through `stripe` 23 | Stripe chosen, the rest proposed | Card details never reach the backend. It includes Google Pay |
@@ -76,12 +78,12 @@ another project on the development machine uses it.
 
 | Part | Choice | Status | Why |
 | --- | --- | --- | --- |
-| Measurements | Prometheus 3 in Docker, with `@prometheus-io/client` 0.16 | Prometheus chosen, client proposed | It collects them from the backend and workers at regular intervals |
+| Measurements | Prometheus 3 in Docker, with `@prometheus-io/client` 0.16 | Prometheus chosen, client proposed | It collects them from the backend and workers at regular intervals. The client is the successor of `prom-client`, by the same team |
 | Log storage | Loki 3 in Docker | Chosen | Searches logs beside the measurements |
 | Writing logs | `pino` 10 with `pino-loki` 3 | Proposed | Fastify already logs with Pino. It sends in the background, both with `npm start` and in Docker |
 | Dashboards and alerts | Grafana 13 in Docker | Chosen | Shows Prometheus and Loki together. Set up from files in the repository |
 
-Ports of Kafka, Prometheus, Loki and Grafana are also bound to 127.0.0.1. Their numbers are set in the plan.
+Ports, also bound to 127.0.0.1: Kafka 9192, Grafana 3300, Prometheus 9190, Loki 3110, and the backend's measurements 4101.
 
 ## AI providers
 

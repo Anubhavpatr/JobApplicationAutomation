@@ -30,6 +30,10 @@ export const useSendCode = () => useMutation({ mutationFn: (code: string) => api
 export const useSignOut = () => useMutation({ mutationFn: (everywhere: boolean) => api(everywhere ? "/sign-out/everywhere" : "/sign-out", DoneSchema, { method: "POST" }), onSuccess: forgetAccount });
 
 export const useChangePassword = () => useMutation({ mutationFn: (body: { current?: string; password: string }) => api("/me/password", DoneSchema, { method: "PUT", body }), onSuccess: readAgain });
+export const useRequestLink = () => useMutation({ mutationFn: (email: string) => api("/password/link", DoneSchema, { method: "POST", body: { email } }) });
+export const useSetPassword = () => useMutation({ mutationFn: (body: { token: string; password: string }) => api("/password/set", DoneSchema, { method: "POST", body }) });
+export const useConfirmEmail = () => useMutation({ mutationFn: (token: string) => api("/email/confirm", DoneSchema, { method: "POST", body: { token } }), onSuccess: readAgain });
+export const useDeleteAccount = () => useMutation({ mutationFn: (password: string) => api("/me/delete", DoneSchema, { method: "POST", body: { password } }), onSuccess: forgetAccount });
 export const useChangeEmail = () => useMutation({ mutationFn: (body: { email: string; password: string }) => api("/me/email", MeSchema, { method: "PUT", body }), onSuccess: show });
 
 export const useStartAuthenticator = () => useMutation({ mutationFn: () => api("/me/authenticator", AuthenticatorSetupSchema, { method: "POST" }) });

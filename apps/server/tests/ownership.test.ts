@@ -9,6 +9,8 @@ import { environment } from "../src/config/environment.ts";
 import { pool, query } from "../src/database/postgres/connection.ts";
 import { documentPath } from "../src/features/documents/documents.service.ts";
 import { claimNext } from "../src/features/applications/applications.service.ts";
+import { startPreparing } from "../src/features/applications/preparing.service.ts";
+import { takeDue } from "../src/features/steps/steps.service.ts";
 import { publish } from "../src/live-updates/live-updates.ts";
 import { addTestAccount, PASSWORD, removeAccounts, type TestAccount } from "./support/accounts.ts";
 
@@ -77,7 +79,9 @@ it("answers as if another user's records did not exist, and changes nothing", as
   const missing = (url: string) => url.replace(`/${application}`, "/999999");
   for (const [method, url, body] of tries) {
     const [theirs, none] = [await call(ben, method, url, body), await call(ben, method, missing(url), body)];
-    expect([theirs.status, theirs.raw], `${method} ${url}`).toEqual([404, none.raw]);
+    // Only the number of each request differs.
+    const text = ({ raw }: { raw: string }) => raw.replace(/"trace":"\w+"/, "");
+    expect([theirs.status, text(theirs)], `${method} ${url}`).toEqual([404, text(none)]);
   }
   expect(await query("select state, updated_at from applications")).toEqual(before);
   expect(await query("select 1 from questions where answer is not null")).toEqual([]);
@@ -118,13 +122,21 @@ it("does no work for paused or disabled users, and takes turns between the other
   await query(`insert into jobs(source_id, external_id, title, title_words, location, url, form_url, remote, description, place_keys) select id, 'x', 'Engineer', '{engineer}', 'Pune', 'https://example.com', 'https://example.com', false, 'Java', '{}' from sources where company_id like 's%'`);
   await query("insert into applications(user_id, job_id) select $1, id from jobs where external_id = 'x'", [asha.id]);
   await query("insert into applications(user_id, job_id) select $1, id from jobs where external_id = 'x'", [ben.id]);
-  const owners = [];
-  for (let taken = 0; taken < 4; taken++) owners.push((await claimNext())!.userId);
-  expect(owners.toSorted()).toEqual([asha.id, asha.id, ben.id, ben.id]);
+  for (const user of [asha, ben]) await startPreparing(user.id, (await query<{ id: number }>("select id::int from applications where user_id = $1 order by id", [user.id])).map(({ id }) => id));
+  const ownersOf = async (steps: { id: number }[]) => (await query<{ user: number }>("select user_id::int as user from steps where id = any($1)", [steps.map(({ id }) => id)])).map(({ user }) => user).toSorted();
+  expect(await ownersOf(await takeDue("forms"))).toEqual([asha.id, asha.id, ben.id, ben.id]); // four places by default
+  await query("update steps set sent_at = null, status = 'done' where sent_at is not null");
   await query("update accounts set state = 'disabled' where id = $1", [asha.id]);
   await call(ben, "PUT", "/applications/work", { paused: true });
-  expect(await claimNext()).toBeUndefined();
+  expect(await takeDue("forms")).toEqual([]);
   await query("update accounts set state = 'active' where id = $1", [asha.id]);
-  expect((await claimNext())?.userId).toBe(asha.id);
-  expect(await claimNext([asha.id])).toBeUndefined();
+  expect(await ownersOf(await takeDue("forms"))).toEqual(Array(4).fill(asha.id));
+
+  // Sending takes the same places, and has the same rules.
+  await query("delete from steps");
+  await query("update applications set state = 'approved'");
+  expect((await claimNext(1))?.userId).toBe(asha.id);
+  expect(await claimNext(1)).toBeUndefined();
+  await query("update accounts set state = 'disabled' where id = $1", [asha.id]);
+  expect(await claimNext(9)).toBeUndefined();
 });

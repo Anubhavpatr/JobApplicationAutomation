@@ -17,4 +17,4 @@ export async function addTestAccount(name = "Asha", role: "user" | "admin" = "us
 }
 
 /** Removes all accounts with everything they own, so the next one gets the number 1 again. */
-export const removeAccounts = () => query("truncate accounts, activity, system_settings restart identity cascade");
+export const removeAccounts = () => query("truncate accounts, activity, system_settings, sign_in_attempts, email_settings restart identity cascade");

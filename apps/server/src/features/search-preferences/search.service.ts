@@ -1,12 +1,14 @@
-import { SearchPreferencesSchema, type Resume, type SearchPreferences, type SearchView } from "@jobpilot/contracts";
+import { SearchPreferencesSchema, type Resume, type SearchPreferences, type SearchView, type StartedStep } from "@jobpilot/contracts";
 import { z } from "zod";
+import { inTransaction } from "../../database/postgres/transaction.ts";
 import { UserFacingError } from "../../errors/user-facing-error.ts";
 import { publish } from "../../live-updates/live-updates.ts";
 import { findPlace } from "../places/place-index.ts";
 import { getMasterResume } from "../profile/profile.service.ts";
 import { askAi } from "../ai/ai.service.ts";
+import { getSelectedAi } from "../settings/settings.service.ts";
+import { addSteps, startStep } from "../steps/steps.service.ts";
 import * as repository from "./search.repository.ts";
-import { log } from "../../tracing/logger.ts";
 
 const MOST_SUGGESTIONS = 12;
 const INSTRUCTIONS = `You suggest job titles to search for, based on a resume.
@@ -39,12 +41,21 @@ export async function suggestTitlesForNewResume(userId: number) {
   const master = await getMasterResume(userId);
   if (!master || (await repository.readSearch(userId)).suggestedFor === master.fingerprint) return;
   // Titles already on the resume need no AI, so there is something to choose from at once and if the AI fails.
-  await storeSuggestions(userId, heldTitles(master.resume), master.fingerprint);
-  await askForTitles(userId).catch((error) => log.warn("Only titles from the resume are suggested", { account: userId }, error));
+  await inTransaction(async () => {
+    await storeSuggestions(userId, heldTitles(master.resume), master.fingerprint);
+    await addSteps([{ kind: "suggest_titles", userId, input: { fresh: false } }]);
+  });
 }
 
-/** `fresh` asks the AI again even if it has seen this resume before. */
-export async function askForTitles(userId: number, { fresh = false } = {}) {
+/** Starts a new round of suggestions, because the user asked for one. */
+export async function startSuggestingTitles(userId: number): Promise<StartedStep> {
+  if (!(await getMasterResume(userId))) throw new UserFacingError("Save your resume in Profile first.", 409);
+  await getSelectedAi(userId); // explains a missing key at once
+  return startStep({ kind: "suggest_titles", userId, input: { fresh: true }, urgent: true });
+}
+
+/** `fresh` asks the AI again even if it has seen this resume before. Returns what saves the suggestions. */
+export async function askForTitles(userId: number, { fresh }: { fresh: boolean }): Promise<() => Promise<void>> {
   const master = await getMasterResume(userId);
   if (!master) throw new UserFacingError("Save your resume in Profile first.", 409);
   const { summary, skills, experience, projects, education } = master.resume;
@@ -53,8 +64,10 @@ export async function askForTitles(userId: number, { fresh = false } = {}) {
     schema: z.object({ titles: z.array(z.string()) }), system: INSTRUCTIONS,
     input: JSON.stringify({ summary, skills, experience, projects, education }),
   });
-  if ((await getMasterResume(userId))?.fingerprint !== master.fingerprint) return; // a newer resume gets its own suggestions
-  await storeSuggestions(userId, [...titles, ...heldTitles(master.resume)], master.fingerprint);
+  return async () => {
+    if ((await getMasterResume(userId))?.fingerprint !== master.fingerprint) return; // a newer resume gets its own suggestions
+    await storeSuggestions(userId, [...titles, ...heldTitles(master.resume)], master.fingerprint);
+  };
 }
 
 async function storeSuggestions(userId: number, titles: string[], fingerprint: string) {

@@ -36,6 +36,11 @@ export async function deleteQuestionVector(id: number) {
   await qdrant.delete(collection, { wait: true, points: [id] });
 }
 
+export async function deleteQuestionVectors(userId: number) {
+  await prepare();
+  await qdrant.delete(collection, { wait: true, filter: { must: [{ key: "user", match: { value: userId } }] } });
+}
+
 /** The closest answered questions of this user with the same scope, best first. */
 export async function similarQuestions(userId: number, vector: number[], scope: string, leastSimilarity: number): Promise<number[]> {
   await prepare();

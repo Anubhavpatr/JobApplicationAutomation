@@ -21,8 +21,11 @@ export const stepSeconds = new Histogram({
 });
 export const aiAnswers = new Counter({ name: "jobpilot_ai_answers_total", help: "AI answers, from the provider or used again", labelNames: ["source"] as const, registers });
 export const activityCount = new Counter({ name: "jobpilot_activity_total", help: "What the activity record holds, by kind", labelNames: ["kind"] as const, registers });
+export const limitCount = new Counter({ name: "jobpilot_limits_total", help: "Requests refused because there were too many", labelNames: ["limit"] as const, registers });
 export const waitingWork = new Gauge({ name: "jobpilot_applications", help: "Applications by state", labelNames: ["state"] as const, registers });
 export const oldestWaitingSeconds = new Gauge({ name: "jobpilot_oldest_waiting_seconds", help: "How long the application at the front has waited to be prepared or submitted", registers });
+export const stepCount = new Gauge({ name: "jobpilot_steps", help: "Steps that are not done, by kind and status", labelNames: ["kind", "status"] as const, registers });
+export const oldestOutboxSeconds = new Gauge({ name: "jobpilot_outbox_oldest_seconds", help: "How long the oldest due step has waited to be sent to the queue", registers });
 export const partHealthy = new Gauge({ name: "jobpilot_part_healthy", help: "Whether a part the backend needs answers", labelNames: ["part"] as const, registers });
 
 /** Measures one step of background work. */

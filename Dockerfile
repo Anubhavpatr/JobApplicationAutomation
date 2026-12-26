@@ -27,7 +27,8 @@ RUN mkdir /data && chown node:node /data
 USER node
 VOLUME /data
 EXPOSE 4100
+# The same address for both roles: the dashboard's backend and an AI worker.
 HEALTHCHECK --interval=5s --timeout=5s --start-period=60s --retries=6 \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:4100/api/health').then(r=>r.json()).then(h=>process.exit(h.ok?0:1),()=>process.exit(1))"]
+  CMD ["node", "-e", "fetch('http://127.0.0.1:4101/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 WORKDIR /app/apps/server
 CMD ["node", "--import", "tsx", "src/main.ts"]

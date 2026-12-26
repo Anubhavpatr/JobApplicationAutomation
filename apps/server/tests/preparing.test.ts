@@ -1,9 +1,9 @@
 import type { ApplicationDetail } from "@jobpilot/contracts";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { query } from "../src/database/postgres/connection.ts";
-import * as applications from "../src/features/applications/applications.repository.ts";
 import { findSavedAnswer } from "../src/features/questions/questions.service.ts";
 import { getMasterResume } from "../src/features/profile/profile.service.ts";
+import { takeDue } from "../src/features/steps/steps.service.ts";
 import { addJob, ai, answerAll, call, carefulAi, close, configure, detail, forms, lever, pdfText, profile, questions, queue, reset, sentence, start, stop, until, user, written } from "./support/bench.ts";
 
 vi.setConfig({ testTimeout: 180_000, hookTimeout: 60_000 });
@@ -146,15 +146,16 @@ it("queues the best jobs, once each and within the limit for a company", async (
   expect((await call("GET", "/jobs")).body.jobs.filter(({ applicationState }: { applicationState: string | null }) => applicationState === "queued")).toHaveLength(4);
 
   // Many workers asking at once never get the same application, nor two of one company.
-  const claimed = (await Promise.all(Array.from({ length: 12 }, () => applications.claimNext([])))).flatMap((claimed) => claimed?.id ?? []);
-  expect(new Set(claimed).size).toBe(claimed.length);
-  const [{ most }] = await query<{ most: number }>("select max(count)::int most from (select count(*) from applications a join jobs j on j.id = a.job_id where state = 'preparing' group by source_id) x");
+  const taken = (await Promise.all(Array.from({ length: 12 }, () => takeDue("forms")))).flat().map(({ id }) => id);
+  expect(new Set(taken).size).toBe(taken.length);
+  const [{ most }] = await query<{ most: number }>("select max(count)::int most from (select count(*) from applications a join jobs j on j.id = a.job_id join steps s on s.application_id = a.id where s.sent_at is not null group by source_id) x");
   expect(most).toBe(1);
 });
 
 it("continues after a crash, but not forever", async () => {
   await queue(await addJob("lever/1"), await addJob("lever/2"));
-  await query("update applications set state = 'preparing', attempts = id * 2 - 1"); // the second was tried three times
+  await query("update applications set state = 'preparing'"); // as if the computer had been switched off
+  await query("update steps set status = 'processing', sent_at = now(), claim = gen_random_uuid(), claimed_until = now() - interval '1 second', attempts = id * 2 + 1"); // the second was tried five times
   await start();
   await until(1, "needs_answers");
   await until(2, "failed");

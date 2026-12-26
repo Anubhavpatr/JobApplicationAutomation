@@ -24,8 +24,10 @@ export type Settings = z.infer<typeof SettingsSchema>;
 
 /** What the admin chooses for everyone. */
 export const SystemSettingsSchema = z.object({
-  /** Applications prepared or submitted at the same time. Each needs a page in Chrome. */
+  /** Forms opened at the same time, to prepare or to submit. Each needs a page in Chrome. */
   workers: wholeNumber(1, 12).default(4),
+  /** Large AI requests of bulk work sent at the same time, by all programs together. */
+  aiSteps: wholeNumber(1, 50).default(4),
   syncIntervalHours: wholeNumber(1, 168).default(6),
 });
 export type SystemSettings = z.infer<typeof SystemSettingsSchema>;

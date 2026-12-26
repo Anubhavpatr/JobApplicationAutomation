@@ -4,6 +4,7 @@ import { UserFacingError } from "../../errors/user-facing-error.ts";
 import { publish } from "../../live-updates/live-updates.ts";
 import { getAccountName } from "../accounts/accounts.service.ts";
 import { endConnection, hashToken, startSession } from "../accounts/sessions.service.ts";
+import { countAttempt } from "../accounts/sign-in-attempts.ts";
 import { recordActivity } from "../activity/activity.service.ts";
 import * as repository from "./extension-codes.repository.ts";
 
@@ -21,12 +22,14 @@ export async function createCode(userId: number): Promise<ExtensionCode> {
 }
 
 /** Exchanges the code for a token of the extension's own. A code works once. */
-export async function connectWithCode(code: string): Promise<{ token: string; name: string }> {
+export async function connectWithCode(code: string, address: string): Promise<{ token: string; name: string }> {
+  const attempt = await countAttempt("extension code", "", address);
   const userId = await repository.takeCode(hashToken(normal(code)));
   if (!userId) {
-    await recordActivity("sign-in refused", { detail: "extension code" });
+    await attempt.failed({ detail: "extension code" });
     throw new UserFacingError("This code is wrong or has expired. Get a new one in Settings.", 401);
   }
+  await attempt.succeeded();
   const token = await startSession(userId, "extension");
   await recordActivity("extension connected", { by: userId });
   publish({ type: "changed", what: "account" }, userId); // the dashboard shows the new connection

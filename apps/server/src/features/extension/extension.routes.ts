@@ -10,7 +10,7 @@ const EXTENSION = { config: { extension: true } };
 
 /** Connecting is how the extension signs in, so nobody is signed in yet. */
 export async function connectExtensionRoutes(app: FastifyInstance) {
-  app.post("/extension/connect", (request) => connectWithCode(ConnectSchema.parse(request.body).code));
+  app.post("/extension/connect", (request) => connectWithCode(ConnectSchema.parse(request.body).code, request.ip));
 }
 
 export async function extensionRoutes(app: FastifyInstance) {

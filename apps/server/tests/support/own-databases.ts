@@ -14,6 +14,7 @@ if (!(await admin.query("select 1 from pg_database where datname = $1", [databas
 await admin.end();
 
 process.env.DATABASE_URL = urlOf(database);
+process.env.KAFKA_PREFIX = `${database}.`;
 process.env.QDRANT_PREFIX = `${database.replace("jobpilot_", "")}_`;
 process.env.REDIS_URL = `redis://127.0.0.1:6479/${process.env.TEST_REDIS_DATABASE ?? ((worker - 1) % REDIS_DATABASES) + 1}`;
 process.env.DATA_DIR = path.join(tmpdir(), `${TEMPLATE}-data`, String(worker));

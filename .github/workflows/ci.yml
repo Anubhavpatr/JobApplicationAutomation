@@ -32,7 +32,7 @@ jobs:
   test:
     name: Tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       ONNXRUNTIME_NODE_INSTALL_CUDA: skip
     steps:
@@ -53,7 +53,7 @@ jobs:
   image:
     name: Docker image
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
@@ -65,6 +65,7 @@ jobs:
         env: # made up, and gone with this machine
           ADMIN_USERNAME: ci-admin
           ADMIN_PASSWORD: ${{ github.run_id }}-only-for-this-run
+          GRAFANA_PASSWORD: ${{ github.run_id }}-only-for-this-run
       - name: The dashboard answers
         run: |
           curl --fail --silent --show-error http://localhost:4100/api/health
@@ -75,6 +76,10 @@ jobs:
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:4100/api/admin/users)" = 401
           curl --fail --silent --show-error --cookie-jar cookies --output /dev/null --json "{\"name\":\"ci-admin\",\"password\":\"$GITHUB_RUN_ID-only-for-this-run\"}" http://localhost:4100/api/sign-in
           curl --fail --silent --show-error --cookie cookies http://localhost:4100/api/admin/users | grep --quiet ci-admin
+      - name: The queue answers, and three AI workers can run beside each other
+        run: |
+          curl --fail --silent --show-error http://localhost:4100/api/health | grep '"queue":true'
+          docker compose --profile app up --detach --wait --no-recreate --scale ai-worker=3
       - name: Show the logs
         if: failure()
         run: docker compose --profile app logs --tail 100

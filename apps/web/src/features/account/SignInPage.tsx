@@ -1,15 +1,17 @@
-import { CodeInputSchema, SignInSchema } from "@jobpilot/contracts";
+import { CodeInputSchema, LinkRequestSchema, SignInSchema } from "@jobpilot/contracts";
 import { Button, Notice } from "@jobpilot/ui";
-import { KeyRound, LogIn } from "lucide-react";
+import { ArrowLeft, KeyRound, LogIn, Mail } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { TextField } from "../../components/TextField.tsx";
-import { useSendCode, useSignIn } from "./account.queries.ts";
+import { useRequestLink, useSendCode, useSignIn } from "./account.queries.ts";
 
 export function SignInPage() {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [problems, setProblems] = useState<Record<string, string | undefined>>({});
+  const [forgotten, setForgotten] = useState(false);
   const signIn = useSignIn();
+  if (forgotten) return <ForgottenPassword name={name} onBack={() => setForgotten(false)} />;
   function submit(event: FormEvent) {
     event.preventDefault();
     const { data, error } = SignInSchema.safeParse({ name, password });
@@ -23,7 +25,28 @@ export function SignInPage() {
       <TextField label="Password" type="password" autoComplete="current-password" value={password} error={problems.password} onChange={setPassword} />
       {signIn.error && <Notice kind="bad">{signIn.error.message}</Notice>}
       <Button type="submit" primary icon={LogIn} busy={signIn.isPending}>Sign in</Button>
-      <p className="text-sm text-muted">Forgotten your password? Ask your admin to reset it.</p>
+      <p><button type="button" onClick={() => setForgotten(true)} className="min-h-8 cursor-pointer text-accent underline">Forgotten your password?</button></p>
+    </form>
+  );
+}
+
+function ForgottenPassword({ name, onBack }: { name: string; onBack(): void }) {
+  const [email, setEmail] = useState(name);
+  const [problem, setProblem] = useState<string>();
+  const request = useRequestLink();
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const { data, error } = LinkRequestSchema.safeParse({ email });
+    setProblem(error?.issues[0].message);
+    if (data) request.mutate(data.email);
+  }
+  return (
+    <form onSubmit={submit} noValidate className="grid gap-4">
+      <h1 className="text-2xl font-semibold">Forgotten password</h1>
+      <TextField label="Email address" type="email" autoComplete="username" value={email} error={problem} onChange={setEmail} />
+      {request.isSuccess && <Notice kind="good">If this account gets links by email, one is on its way. It works for 1 hour. If nothing arrives, ask your admin to reset your access.</Notice>}
+      {request.error && <Notice kind="bad">{request.error.message}</Notice>}
+      <div className="flex flex-wrap gap-2"><Button type="submit" primary icon={Mail} busy={request.isPending}>Send me a link</Button><Button icon={ArrowLeft} onClick={onBack}>Back</Button></div>
     </form>
   );
 }

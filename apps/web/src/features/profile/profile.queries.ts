@@ -1,6 +1,7 @@
-import { ProfileViewSchema, ReadResumeReplySchema, type Profile } from "@jobpilot/contracts";
+import { ProfileSchema, ProfileViewSchema, StartedStepSchema, type Profile } from "@jobpilot/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api.ts";
+import { useStep } from "../../lib/use-step.ts";
 
 const KEY = ["profile"];
 
@@ -14,12 +15,8 @@ export function useSaveProfile() {
   });
 }
 
-export function useReadResume() {
-  return useMutation({
-    mutationFn: (file: File) => {
-      const body = new FormData();
-      body.append("file", file);
-      return api("/profile/resume", ReadResumeReplySchema, { method: "POST", body });
-    },
-  });
-}
+export const useReadResume = (onRead: (profile: Profile) => void) => useStep((file: File) => {
+  const body = new FormData();
+  body.append("file", file);
+  return api("/profile/resume", StartedStepSchema, { method: "POST", body });
+}, (result) => onRead(ProfileSchema.parse(result)));

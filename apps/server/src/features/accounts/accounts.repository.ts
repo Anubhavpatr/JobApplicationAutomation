@@ -22,16 +22,17 @@ export const findAccount = async (name: string) =>
 
 export const listAccounts = () => query<StoredAccount & { applications: number }>(`select ${COLUMNS}, (select count(*)::int from applications where user_id = accounts.id) as applications from accounts order by role, lower(name), id`);
 
-interface NewAccount { role: Role; name: string; username?: string; email?: string; passwordHash: string; temporaryHours?: number; authenticatorRequired: boolean }
+interface NewAccount { role: Role; name: string; username?: string; email?: string; authenticatorRequired: boolean; checksEmail?: boolean; passwordHash?: string }
 
 /** Returns nothing if the email address or username is taken. */
-export async function addAccount({ role, name, username, email, passwordHash, temporaryHours, authenticatorRequired }: NewAccount): Promise<number | undefined> {
-  return (await query<{ id: number }>(`insert into accounts(role, name, username, email, password_hash, password_is_temporary, temporary_until, authenticator_required)
-    values ($1, $2, $3, $4, $5, $6::int is not null, now() + make_interval(hours => $6), $7) on conflict do nothing returning id::int`,
-    [role, name, username ?? null, email ?? null, passwordHash, temporaryHours ?? null, authenticatorRequired]))[0]?.id;
+export async function addAccount({ role, name, username, email, passwordHash, authenticatorRequired, checksEmail = false }: NewAccount): Promise<number | undefined> {
+  return (await query<{ id: number }>(`insert into accounts(role, name, username, email, password_hash, authenticator_required, checks_email)
+    values ($1, $2, $3, $4, $5, $6, $7) on conflict do nothing returning id::int`,
+    [role, name, username ?? null, email ?? null, passwordHash ?? null, authenticatorRequired, checksEmail]))[0]?.id;
 }
 
-export async function writePassword(id: number, passwordHash: string, temporaryHours: number | null = null) {
+/** Without a hash, nobody can sign in until a new password is set. */
+export async function writePassword(id: number, passwordHash: string | null, temporaryHours: number | null = null) {
   await query(`update accounts set password_hash = $2, password_is_temporary = $3::int is not null, temporary_until = now() + make_interval(hours => $3) where id = $1`, [id, passwordHash, temporaryHours]);
 }
 
@@ -41,6 +42,8 @@ export async function writeDetails(id: number, name: string, email: string): Pro
 }
 
 export const writeState = (id: number, state: "active" | "disabled") => query("update accounts set state = $2 where id = $1", [id, state]);
+export const writeChecksEmail = (id: number, checksEmail: boolean) => query("update accounts set checks_email = $2 where id = $1", [id, checksEmail]);
+export const deleteAccount = (id: number) => query("delete from accounts where id = $1", [id]);
 export const writeSignedIn = (id: number) => query("update accounts set signed_in_at = now() where id = $1", [id]);
 export const writeNewSecret = (id: number, encryptedSecret: string) => query("update accounts set new_authenticator_secret = $2 where id = $1", [id, encryptedSecret]);
 export const removeAuthenticator = (id: number) => query("update accounts set authenticator_secret = null, new_authenticator_secret = null where id = $1", [id]);

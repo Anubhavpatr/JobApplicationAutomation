@@ -7,7 +7,7 @@ import { environment } from "../../src/config/environment.ts";
 import { pool, query } from "../../src/database/postgres/connection.ts";
 import { qdrant } from "../../src/database/qdrant/connection.ts";
 import { addTestAccount, removeAccounts, type TestAccount } from "./accounts.ts";
-import { startApplicationWorkers } from "../../src/workers/application-workers.ts";
+import { startWorkers } from "../../src/workers/start-workers.ts";
 import { startFakeAi } from "./fake-ai.ts";
 
 /** Everything needed to run applications from start to end: the backend, an imitated AI and the local test forms. */
@@ -32,8 +32,10 @@ export const written = (change: object = {}) => ({
 });
 
 /** Answers each kind of request the way a careful AI would. */
-export function carefulAi(change: { documents?: object; letter?: object[]; resumeAnswers?: (question: string) => object | undefined } = {}) {
+export function carefulAi(change: { other?: (request: string) => ReturnType<Parameters<typeof ai.answerWith>[0] & {}> | undefined; documents?: object; letter?: object[]; resumeAnswers?: (question: string) => object | undefined } = {}) {
   ai.answerWith((request) => {
+    const other = change.other?.(request);
+    if (other) return other;
     const { messages } = JSON.parse(request);
     const all = JSON.stringify(messages);
     const input: string = messages.at(-1).content;
@@ -58,7 +60,7 @@ export async function reset() {
   await call("PUT", "/profile", profile);
   carefulAi();
 }
-export const start = async () => { stopWorkers = await startApplicationWorkers(); };
+export const start = async () => { stopWorkers = await startWorkers(); };
 export async function stop() { await stopWorkers?.(); stopWorkers = undefined; }
 export async function close() { await app.close(); await Promise.all([ai.stop(), forms.stop()]); await pool.end(); }
 
@@ -66,8 +68,8 @@ export async function call(method: "GET" | "PUT" | "POST" | "DELETE", url: strin
   const response = await app.inject({ method, url: `/api${url}`, headers: { ...as.headers, host: `localhost:${environment.port}` }, ...(body ? { payload: body } : {}) });
   return { status: response.statusCode, body: response.headers["content-type"]?.includes("json") ? response.json() : response.rawPayload };
 }
-export async function configure({ workers, ...change }: { workers?: number } & Partial<Settings> = {}, as = user) {
-  if (workers) await query("insert into system_settings(value) values ($1) on conflict (id) do update set value = excluded.value", [{ workers }]);
+export async function configure({ workers, aiSteps, ...change }: { workers?: number; aiSteps?: number } & Partial<Settings> = {}, as = user) {
+  if (workers || aiSteps) await query("insert into system_settings(value) values ($1) on conflict (id) do update set value = excluded.value", [{ workers, aiSteps }]);
   return call("PUT", "/settings", SettingsSchema.parse({ provider: "custom", customBaseUrl: ai.url, models: { custom: "fake" }, reuseAiAnswers: false, ...change }), as);
 }
 export async function addJob(form: string, { company = `Company ${form}`, place = "AU.07.2158177", description = "Java and Kubernetes", score = 50 } = {}): Promise<number> {
