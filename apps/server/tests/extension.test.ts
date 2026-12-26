@@ -76,7 +76,7 @@ it.each(FORMS.map((form, index) => [form, index + 1] as const))("fills %s, leave
 });
 
 it("shows what is left, and does not mistake a form with errors for a confirmation", async () => {
-  await query("update jobs set form_url = $1 where id = 2", [`${forms.url}/lever/two?extra=1&after=error`]);
+  await query("update jobs set form_url = $1 where id = (select job_id from applications where id = 2)", [`${forms.url}/lever/two?extra=1&after=error`]);
   const { page, panel } = await open("lever/two?extra=1&after=error");
   await panel.press("Fill in the form");
   await panel.sees('"Why did you leave your last job?" is not answered.');

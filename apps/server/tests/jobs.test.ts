@@ -2,6 +2,7 @@ import { emptyProfile, SearchPreferencesSchema, SettingsSchema, type SearchPrefe
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createServer } from "../src/app/server.ts";
+import { environment } from "../src/config/environment.ts";
 import { pool, query } from "../src/database/postgres/connection.ts";
 import { qdrant } from "../src/database/qdrant/connection.ts";
 import { rankJobs } from "../src/features/jobs/ranking.ts";
@@ -47,7 +48,7 @@ beforeEach(async () => {
   ai.reset(); boards = {}; requested.length = 0; embed.mockClear();
   await query("truncate settings, provider_keys, profile, sources, jobs, applications, questions restart identity cascade");
   await query("update search_preferences set value = '{}', suggested_titles = '{}', suggested_for = null");
-  if ((await qdrant.collectionExists("test_jobs")).exists) await qdrant.deleteCollection("test_jobs");
+  if ((await qdrant.collectionExists(`${environment.vectorPrefix}jobs`)).exists) await qdrant.deleteCollection(`${environment.vectorPrefix}jobs`);
 });
 afterAll(async () => { vi.unstubAllGlobals(); await app.close(); await ai.stop(); await pool.end(); });
 
@@ -183,7 +184,7 @@ it("recovers when the vector database was emptied, and reports a failing model",
   boards.example = [{ id: "a", text: "Engineer" }];
   await add("example"); await prefer({});
   await call("PUT", "/profile", profile(["Java"])); await rankJobs();
-  await qdrant.deleteCollection("test_jobs");
+  await qdrant.deleteCollection(`${environment.vectorPrefix}jobs`);
   await call("PUT", "/profile", profile(["Java", "SQL"])); await rankJobs();
   expect((await call("GET", "/jobs")).body).toMatchObject({ unscored: 0, problem: null });
   const silent = vi.spyOn(console, "error").mockImplementation(() => undefined);

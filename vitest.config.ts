@@ -3,7 +3,7 @@ import path from "node:path";
 import { defineConfig } from "vitest/config";
 
 // Tests use their own databases and data folder, never the user's.
-const env = {
+export const testEnvironment = {
   DATABASE_URL: "postgres://jobpilot:jobpilot@127.0.0.1:5544/jobpilot_test",
   DATA_DIR: path.join(tmpdir(), "jobpilot-test-data"),
   QDRANT_PREFIX: "test_",
@@ -11,15 +11,17 @@ const env = {
   ANTHROPIC_API_KEY: "", GEMINI_API_KEY: "", GROQ_API_KEY: "", CUSTOM_AI_API_KEY: "",
 };
 
+const env = testEnvironment;
+
 export default defineConfig({
   test: {
     projects: [
       { test: { name: "unit", include: ["packages/*/src/**/*.test.ts", "apps/*/src/**/*.test.ts", "apps/extension/build/*.test.ts"], env, testTimeout: 15_000 } },
       {
-        // These share one database, so they run one file at a time.
+        // Each worker has its own databases. More workers at once would need too much memory, because many of these use Chrome.
         test: {
           name: "integration", include: ["apps/*/tests/**/*.test.ts"], globalSetup: "apps/server/tests/support/test-database.ts",
-          fileParallelism: false, env, testTimeout: 15_000,
+          setupFiles: "apps/server/tests/support/own-databases.ts", maxWorkers: 3, env, testTimeout: 15_000,
         },
       },
       // Real Chrome, against the local test forms only.

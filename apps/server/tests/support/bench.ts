@@ -49,7 +49,7 @@ export async function reset() {
   ai.reset(); forms.submissions.length = 0;
   await query("truncate settings, provider_keys, profile, sources, jobs, applications, questions restart identity cascade");
   await query("update work set paused = false");
-  if ((await qdrant.collectionExists("test_questions")).exists) await qdrant.deleteCollection("test_questions");
+  if ((await qdrant.collectionExists(`${environment.vectorPrefix}questions`)).exists) await qdrant.deleteCollection(`${environment.vectorPrefix}questions`);
   await configure();
   await call("PUT", "/profile", profile);
   carefulAi();

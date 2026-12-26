@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createServer } from "../src/app/server.ts";
+import { environment } from "../src/config/environment.ts";
 import { pool, query } from "../src/database/postgres/connection.ts";
 import { qdrant } from "../src/database/qdrant/connection.ts";
 import { connectRedis, disconnectRedis, redis } from "../src/database/redis/connection.ts";
@@ -20,7 +21,7 @@ beforeEach(async () => {
   vi.restoreAllMocks();
   await query("truncate settings, provider_keys, profile");
   await redis.flushDb();
-  await qdrant.deleteCollection("test_ai_questions");
+  await qdrant.deleteCollection(`${environment.vectorPrefix}ai_questions`);
   await prepareStoredAnswers();
   await choose({});
 });

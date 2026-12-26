@@ -15,7 +15,8 @@
     "start": "npm run db && npm run build && npm start -w @jobpilot/server",
     "docker": "docker compose --profile app up -d --build --wait",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:volume": "vitest run --config vitest.volume.config.ts"
   },
   "devDependencies": {
     "@types/chrome": "^0.3.10",
