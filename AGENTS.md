@@ -29,7 +29,7 @@ what the product does, `docs/spec.md` is updated in the same branch. New ideas w
 ## How we work
 
 We follow an AI-native software development lifecycle, one stage at a time.
-**Current stage: build** (the MVP, following its `plan.md`).
+**Current stage: build** (steps 9 and 10 of the MVP, then Auth, each following its `plan.md`).
 
 - **Build only what the approved `plan.md` covers, in its order,** and stop for the user's review where it says.
 - **For anything else, do not write code until the user explicitly asks.** That includes scaffolding,

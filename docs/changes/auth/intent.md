@@ -1,6 +1,6 @@
 # Auth intent: accounts, access, plans, dependable AI and traceability
 
-**Status: draft, awaiting the user's review.**
+**Status: approved.**
 
 This change turns a single-user product without a login into one that several people can use safely. It builds on the
 [MVP](../mvp/intent.md). The rules in [the product specification](../../spec.md) still apply, except where "What changes in

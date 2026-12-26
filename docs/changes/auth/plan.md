@@ -1,6 +1,6 @@
 # Auth technical plan
 
-**Status: draft, awaiting the user's review. Nothing is built yet.**
+**Status: approved. Progress is in `docs/STATUS.md`.**
 
 How the Auth change is built, in which order, and what happens to every file. It relies on these documents and does not repeat
 them:
@@ -21,7 +21,9 @@ them:
 | AI workers | `npm start` runs everything in one program. In Docker, AI workers are their own container, and several can be started |
 | New containers | Kafka, Prometheus, Loki and Grafana always start with `npm start`, each with a memory limit |
 | Admin pages | A second page in the dashboard app at `/admin`, with its own code file. Users never download admin code |
-| Merging | All parts stay on the `auth` branch. One pull request at the end. The user still reviews after every part |
+| Merging | All parts stay on the `auth` branch. One pull request at the end |
+| Reviews | The user asked for the whole plan to be built without stopping. The review takes place at the end |
+| More AI workers | Started by hand with a command. Automatic scaling is an idea for later, because of the memory it needs |
 
 **Made in this plan (proposed, change any of them)**
 
@@ -1041,8 +1043,7 @@ Reads and fills forms. This change does not touch it.
 
 ## 6. Build order
 
-Each part ends with working, tested software, a commit on `auth`, and **a stop for the user's review**. The next part starts after
-approval. All tests run after every part, not only the new ones.
+Each part ends with working, tested software and a commit on `auth`. The next part follows without a stop, as the user asked. All tests run after every part, not only the new ones.
 
 ### P1. Accounts and ownership (ACC, OWN, SEC-1 to SEC-3, SEC-7, EXT-6)
 
@@ -1061,7 +1062,7 @@ visitor.
 
 1. Tracing number, logger, measurements and the shared place for outgoing calls.
 2. All existing `console` lines and outgoing calls move to them, which brings existing code up to section 7 of `STANDARDS.md`.
-3. Containers, dashboards and alerts. **The memory in use is measured here** and reported at the review, before Kafka is added.
+3. Containers, dashboards and alerts. **The memory in use is measured here** and noted in `STATUS.md`, before Kafka is added.
 
 **Done when** one tracing number shows a whole request in Grafana, nothing personal is recorded, and the product works with
 monitoring stopped.
@@ -1140,7 +1141,7 @@ before while the queue is full.
 | **Not enough memory for seven containers** | Limits per container, measured in P2 before Kafka is added. If it is too much, monitoring can start on request instead, which the user decides |
 | **Preparing changes its structure in P3** | Existing tests of preparing stay and must pass with the same expectations |
 | **Opening forms more often** looks unusual to a job site or is slower | Fields are kept between steps, and today's limit of one application per company at a time stays |
-| **A single large pull request** is hard to review | A review after each part, one or more commits per part, and `main` is merged into `auth` regularly |
+| **A single large pull request** is hard to review | One or more commits per part, each tested, and `main` is merged into `auth` regularly |
 | **Tracing records too much** | Only listed fields are accepted, and a test searches for made-up personal data |
 | **Prices of AI models change** | The admin can change them, and the date of the last change is shown |
 | **Stripe behaves differently from our imitation** | One real test payment in test mode before P7 is finished |

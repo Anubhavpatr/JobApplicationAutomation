@@ -45,6 +45,7 @@ Not planned in detail and not in the specification yet. Each gets its own branch
 - **Adding jobs from the extension:** add a job, or its company's board, from the page being viewed.
 - **Deployment:** run the Docker image on a server. It needs accounts and HTTPS first.
 - **Overview screen:** one page with counts, what needs the user now, and recent activity.
+- **Automatic scaling:** Kubernetes with KEDA adds AI workers by itself when much work waits. Needs a server with enough memory.
 - **Daily limit:** an adjustable maximum of applications sent per day.
 
 ## Not verified yet
