@@ -1,10 +1,11 @@
 import type { ApplicationDetail } from "@jobpilot/contracts";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { query } from "../src/database/postgres/connection.ts";
-import * as applications from "../src/features/applications/applications.repository.ts";
 import { findSavedAnswer } from "../src/features/questions/questions.service.ts";
 import { getMasterResume } from "../src/features/profile/profile.service.ts";
-import { addJob, ai, answerAll, call, carefulAi, close, configure, detail, forms, lever, pdfText, profile, questions, queue, reset, sentence, start, stop, until, written } from "./support/bench.ts";
+import { takeDue } from "../src/features/steps/steps.service.ts";
+import { PASSWORD } from "./support/accounts.ts";
+import { addJob, ai, answerAll, call, carefulAi, close, configure, detail, forms, lever, pdfText, profile, questions, queue, reset, sentence, start, stop, until, user, written } from "./support/bench.ts";
 
 vi.setConfig({ testTimeout: 180_000, hookTimeout: 60_000 });
 vi.mock("../src/integrations/embeddings/embeddings.ts", () => import("./support/fake-embeddings.ts"));
@@ -27,7 +28,7 @@ it("asks once, and one answer releases every application that waits for it", asy
   await answerAll(lever);
   const [first] = await Promise.all([1, 2, 3].map((id) => until(id, "ready")));
   expect(first.answers).toEqual(expect.arrayContaining([
-    { key: "full name", values: ["Asha Rao"], source: "profile" }, { key: "notice period", values: ["4 weeks"], source: "saved" }, { key: "do you need visa sponsorship?", values: ["No"], source: "saved" },
+    { key: "full name", values: ["Asha Rao"], source: "profile" }, { key: "notice period", values: ["4 weeks"], source: "saved", questionId: expect.any(Number) }, { key: "do you need visa sponsorship?", values: ["No"], source: "saved", questionId: expect.any(Number) },
     { key: "linkedin url", values: [], source: "blank" }, expect.objectContaining({ key: "add a cover letter or anything else you want to share.", source: "cover_letter" }),
   ]));
   expect(first.formProblems).toEqual([]);
@@ -107,19 +108,19 @@ it("answers a question that only appears after another one", async () => {
   await answerAll({ sponsorship: "Yes", certify: "Yes" });
   await vi.waitFor(async () => expect((await questions()).open).toMatchObject([{ text: "Which visa do you hold?" }]), { timeout: 30_000 });
   await answerAll({ "Which visa": "485" });
-  expect((await until(1, "ready")).answers).toContainEqual({ key: "which visa do you hold?", values: ["485"], source: "saved" });
+  expect((await until(1, "ready")).answers).toContainEqual({ key: "which visa do you hold?", values: ["485"], source: "saved", questionId: expect.any(Number) });
 });
 
 it("uses a similar saved answer only when the AI confirms that both questions mean the same", async () => {
-  const [{ id }] = await query<{ id: number }>(`insert into questions(wording, scope, options, applies_to, text, help, kind, multiple, max_length, suggestion)
-    values ('do you have commercial experience with java and spring boot', 'everywhere', '[]', 'Everywhere', 'Do you have commercial experience with Java and Spring Boot?', '', 'text', false, 0, '') returning id::int`);
+  const [{ id }] = await query<{ id: number }>(`insert into questions(user_id, wording, scope, options, applies_to, text, help, kind, multiple, max_length, suggestion)
+    values (1, 'do you have commercial experience with java and spring boot', 'everywhere', '[]', 'Everywhere', 'Do you have commercial experience with Java and Spring Boot?', '', 'text', false, 0, '') returning id::int`);
   expect((await call("PUT", `/questions/${id}`, { values: ["Yes"] })).status).toBe(200);
   const label = "How much commercial experience do you have with Java and Spring Boot?";
-  const find = () => findSavedAnswer({ key: "q", label, help: "", kind: "text", required: true, options: [], multiple: false }, { company: "Acme", placeKeys: [] }, []);
+  const find = () => findSavedAnswer(user.id, { key: "q", label, help: "", kind: "text", required: true, options: [], multiple: false }, { company: "Acme", placeKeys: [] }, []);
   ai.answerWith(() => ({ text: JSON.stringify({ same: false }) }));
   expect(await find()).toBeUndefined();
   ai.answerWith(() => ({ text: JSON.stringify({ same: true }) }));
-  expect(await find()).toMatchObject({ values: ["Yes"], source: "similar" });
+  expect(await find()).toMatchObject({ values: ["Yes"], source: "similar", questionId: expect.any(Number) });
 });
 
 it("asks the same follow-up once for each question it belongs to", async () => {
@@ -137,8 +138,8 @@ it("queues the best jobs, once each and within the limit for a company", async (
   const same = [90, 80, 70, 60].map((score) => addJob("lever/1", { company: "Acme", score }));
   await Promise.all(same); await addJob("lever/1", { company: "Beta", score: 65 }); await addJob("lever/1", { company: "Low", score: 10 });
   await call("PUT", "/search", { titles: [], places: [], excludedWords: [], remoteOnly: false, includeUnplacedRemote: false, maxAgeDays: 0 });
-  const fingerprint = getMasterResume();
-  await query("update jobs set scored_for = $1", [(await fingerprint)!.fingerprint]);
+  const fingerprint = getMasterResume(user.id);
+  await query("update job_scores set scored_for = $1", [(await fingerprint)!.fingerprint]);
   expect((await call("POST", "/applications", { best: 10, minScore: 50 })).body).toEqual({ queued: 4, overCompanyLimit: 1, notAvailable: 0 });
   expect((await call("POST", "/applications", { best: 10, minScore: 50 })).body).toEqual({ queued: 0, overCompanyLimit: 1, notAvailable: 0 });
   const [{ id }] = await query<{ id: number }>("select job_id::int id from applications limit 1");
@@ -146,15 +147,16 @@ it("queues the best jobs, once each and within the limit for a company", async (
   expect((await call("GET", "/jobs")).body.jobs.filter(({ applicationState }: { applicationState: string | null }) => applicationState === "queued")).toHaveLength(4);
 
   // Many workers asking at once never get the same application, nor two of one company.
-  const claimed = (await Promise.all(Array.from({ length: 12 }, () => applications.claimNext()))).flatMap((claimed) => claimed?.id ?? []);
-  expect(new Set(claimed).size).toBe(claimed.length);
-  const [{ most }] = await query<{ most: number }>("select max(count)::int most from (select count(*) from applications a join jobs j on j.id = a.job_id where state = 'preparing' group by source_id) x");
+  const taken = (await Promise.all(Array.from({ length: 12 }, () => takeDue("forms")))).flat().map(({ id }) => id);
+  expect(new Set(taken).size).toBe(taken.length);
+  const [{ most }] = await query<{ most: number }>("select max(count)::int most from (select count(*) from applications a join jobs j on j.id = a.job_id join steps s on s.application_id = a.id where s.sent_at is not null group by source_id) x");
   expect(most).toBe(1);
 });
 
 it("continues after a crash, but not forever", async () => {
   await queue(await addJob("lever/1"), await addJob("lever/2"));
-  await query("update applications set state = 'preparing', attempts = id * 2 - 1"); // the second was tried three times
+  await query("update applications set state = 'preparing'"); // as if the computer had been switched off
+  await query("update steps set status = 'processing', sent_at = now(), claim = gen_random_uuid(), claimed_until = now() - interval '1 second', attempts = id * 2 + 1"); // the second was tried five times
   await start();
   await until(1, "needs_answers");
   await until(2, "failed");
@@ -177,7 +179,7 @@ it("pauses, and waits as a whole when the AI provider refuses everything", async
   expect((await until(2, "failed")).note).toMatch(/application form/);
   await vi.waitFor(async () => expect((await call("GET", "/applications/work")).body).toMatchObject({ waitingFor: expect.stringMatching(/API key/), counts: { queued: 1 } }), { timeout: 20_000 });
   carefulAi();
-  await configure(); // as if the user entered a new key
+  await call("PUT", "/settings/keys/custom", { key: "a-new-key", password: PASSWORD });
   await until(1, "needs_answers");
   expect((await call("GET", "/applications/work")).body.waitingFor).toBeNull();
   silent.mockRestore();
@@ -193,7 +195,7 @@ it("lets the user change and delete saved answers, and add a skill that is true"
   await answerAll(lever);
   await until(1, "ready");
   expect((await call("PUT", `/questions/${notice}`, { values: ["2 weeks"] })).body.saved).toContainEqual(expect.objectContaining({ id: notice, answer: ["2 weeks"] }));
-  expect((await detail(1)).answers).toContainEqual({ key: "notice period", values: ["4 weeks"], source: "saved" }); // already prepared
+  expect((await detail(1)).answers).toContainEqual({ key: "notice period", values: ["4 weeks"], source: "saved", questionId: expect.any(Number) }); // already prepared
   expect((await call("DELETE", `/questions/${notice}`)).body.saved).toHaveLength(1);
   expect((await call("POST", "/profile/skills", { skill: "Kubernetes" })).body.profile.resume.skills).toEqual(["Java", "SQL", "Kubernetes"]);
   expect((await call("GET", "/applications/1/files/other")).status).toBe(400);

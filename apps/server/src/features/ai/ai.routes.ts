@@ -1,10 +1,11 @@
 import type { FastifyInstance } from "fastify";
+import { userOf } from "../../app/access.ts";
 import * as service from "./ai.service.ts";
 
 export async function aiRoutes(app: FastifyInstance) {
-  app.get("/ai/reuse", () => service.getReuse());
-  app.delete("/ai/reuse", async () => {
-    await service.clearStoredAnswers();
-    return service.getReuse();
+  app.get("/ai/reuse", (request) => service.getReuse(userOf(request)));
+  app.delete("/ai/reuse", async (request) => {
+    await service.clearStoredAnswers(userOf(request));
+    return service.getReuse(userOf(request));
   });
 }

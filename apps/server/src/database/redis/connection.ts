@@ -1,5 +1,6 @@
 import { createClient } from "redis";
 import { environment } from "../../config/environment.ts";
+import { log } from "../../tracing/logger.ts";
 
 const LONGEST_START_WAIT_MS = 3_000;
 const LONGEST_RETRY_WAIT_MS = 30_000;
@@ -14,7 +15,7 @@ export const redis = createClient({
 
 let reported = false;
 redis.on("error", (error: Error) => {
-  if (!reported) console.warn("The AI answer cache is not available, so AI requests go to the provider:", error.message || (error as NodeJS.ErrnoException).code);
+  if (!reported) log.warn("The AI answer cache is not available, so AI requests go to the provider", {}, error);
   reported = true;
 });
 redis.on("ready", () => { reported = false; });

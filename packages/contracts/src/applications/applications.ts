@@ -11,6 +11,8 @@ export const AnswerSchema = z.object({
   key: z.string(), values: z.array(z.string()), source: z.enum(ANSWER_SOURCES),
   /** The resume's own words, or the earlier question that was matched. */
   evidence: z.string().optional(),
+  /** The saved answer it was taken from. */
+  questionId: z.number().optional(),
 });
 export type Answer = z.infer<typeof AnswerSchema>;
 
@@ -33,9 +35,17 @@ export const ApplicationDetailSchema = ApplicationSchema.extend({
   /** Claims in the letter that the resume does not support. The user has to correct them. */
   letterProblems: z.array(z.string()),
   fields: z.array(FormFieldSchema), answers: z.array(AnswerSchema),
+  /** Keys of the fields that only the user may answer, so the AI is not asked about them. */
+  noHelpFor: z.array(z.string()),
   /** Fields the form did not accept or that JobPilot cannot fill. */
   formProblems: z.array(z.string()),
+  /** Which AI model wrote what, and whether it stood in for another provider. */
+  madeBy: z.array(z.object({ purpose: z.string(), provider: z.string(), model: z.string(), switched: z.boolean() })),
+  /** Text from outside that looks like orders to an AI, such as "job advert". */
+  suspicious: z.array(z.string()),
   hasDocuments: z.boolean(), hasScreenshot: z.boolean(),
+  /** What it was made from. Stays the same when the user changes these later. */
+  madeFrom: z.object({ resumeSavedAt: z.string().nullable(), titles: z.array(z.string()), places: z.array(z.string()) }),
   events: z.array(z.object({ at: z.string(), message: z.string() })),
 });
 export type ApplicationDetail = z.infer<typeof ApplicationDetailSchema>;

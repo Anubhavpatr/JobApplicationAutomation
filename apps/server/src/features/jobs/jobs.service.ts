@@ -10,13 +10,13 @@ import { titleWords } from "./title-words.ts";
 
 const PLACES_SHOWN = 30;
 
-export async function listJobs(query: JobQuery): Promise<JobList> {
-  const [preferences, master] = await Promise.all([getPreferences(), getMasterResume()]);
-  return { ...(await repository.listJobs(preferences, query, master?.fingerprint ?? null)), problem: rankingProblem() };
+export async function listJobs(userId: number, query: JobQuery): Promise<JobList> {
+  const [preferences, master] = await Promise.all([getPreferences(userId), getMasterResume(userId)]);
+  return { ...(await repository.listJobs(userId, preferences, query, master?.fingerprint ?? null)), problem: rankingProblem(userId) };
 }
 
-export async function getJob(id: number): Promise<JobDetail> {
-  const job = await repository.readJob(id);
+export async function getJob(userId: number, id: number): Promise<JobDetail> {
+  const job = await repository.readJob(userId, id);
   if (!job) throw new UserFacingError("This job no longer exists.", 404);
   return job;
 }
@@ -30,12 +30,12 @@ export async function getApplicationJob(id: number): Promise<repository.Applicat
 }
 
 /** The best jobs for the current preferences and resume that have no application yet. */
-export async function findCandidates(minScore: number) {
-  const [preferences, master] = await Promise.all([getPreferences(), getMasterResume()]);
-  return master ? repository.findCandidates(preferences, master.fingerprint, minScore) : [];
+export async function findCandidates(userId: number, minScore: number) {
+  const [preferences, master] = await Promise.all([getPreferences(userId), getMasterResume(userId)]);
+  return master ? repository.findCandidates(userId, preferences, master.fingerprint, minScore) : [];
 }
 
-export const getCandidates = (ids: number[]) => repository.readCandidates(ids);
+export const getCandidates = (userId: number, ids: number[]) => repository.readCandidates(userId, ids);
 
 /** Replaces what is known about a company's jobs. Any job the board no longer lists is marked closed. */
 export async function saveBoardJobs(sourceId: number, listed: BoardJob[]) {
@@ -44,11 +44,11 @@ export async function saveBoardJobs(sourceId: number, listed: BoardJob[]) {
   await repository.closeJobsExcept(sourceId, jobs.map((job) => job.externalId));
 }
 
-export async function countBySource() {
-  return repository.countBySource(await getPreferences());
+export async function countBySource(userId: number) {
+  return repository.countBySource(userId, await getPreferences(userId));
 }
 
-export async function listJobPlaces(): Promise<JobPlaces> {
-  const counts = await repository.countByPlace(await getPreferences());
+export async function listJobPlaces(userId: number): Promise<JobPlaces> {
+  const counts = await repository.countByPlace(userId, await getPreferences(userId));
   return { places: counts.slice(0, PLACES_SHOWN).map(({ key, jobs }) => ({ key, label: labelOf(key), jobs })) };
 }

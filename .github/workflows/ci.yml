@@ -9,7 +9,7 @@ permissions:
 
 # A newer push to the same branch replaces the run for the older one.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -32,7 +32,7 @@ jobs:
   test:
     name: Tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     env:
       ONNXRUNTIME_NODE_INSTALL_CUDA: skip
     steps:
@@ -50,10 +50,30 @@ jobs:
         run: npm run db
       - run: npm test
 
+  # Takes over an hour, so it only runs when started by hand: gh workflow run ci.yml --ref <branch>
+  volume:
+    name: 1,000 applications
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    env:
+      ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run db
+      - run: npm run test:volume
+
   image:
     name: Docker image
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
@@ -62,10 +82,29 @@ jobs:
         run: mkdir data && chmod 777 data
       - name: Build the image and wait until everything is healthy
         run: npm run docker
+        env: # made up, and gone with this machine
+          ADMIN_USERNAME: ci-admin
+          ADMIN_PASSWORD: ${{ github.run_id }}-only-for-this-run
+          GRAFANA_PASSWORD: ${{ github.run_id }}-only-for-this-run
       - name: The dashboard answers
         run: |
           curl --fail --silent --show-error http://localhost:4100/api/health
           curl --fail --silent --show-error http://localhost:4100/ | grep '<div id="root">'
+          curl --fail --silent --show-error http://localhost:4100/admin | grep '<div id="root">'
+      - name: Only the first admin can sign in, and visitors get nothing
+        run: |
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:4100/api/admin/users)" = 401
+          curl --fail --silent --show-error --cookie-jar cookies --output /dev/null --json "{\"name\":\"ci-admin\",\"password\":\"$GITHUB_RUN_ID-only-for-this-run\"}" http://localhost:4100/api/sign-in
+          curl --fail --silent --show-error --cookie cookies http://localhost:4100/api/admin/users | grep --quiet ci-admin
+      - name: The queue answers, and three AI workers can run beside each other
+        run: |
+          curl --fail --silent --show-error http://localhost:4100/api/health | grep '"queue":true'
+          docker compose --profile app up --detach --wait --no-recreate --scale ai-worker=3
+      - name: Monitoring answers
+        run: |
+          curl --fail --silent --show-error --retry 20 --retry-delay 3 --retry-all-errors http://localhost:3300/api/health
+          curl --fail --silent --show-error --retry 20 --retry-delay 3 --retry-all-errors http://localhost:9190/-/ready
+          curl --fail --silent --show-error --retry 20 --retry-delay 3 --retry-all-errors http://localhost:3110/ready
       - name: Show the logs
         if: failure()
         run: docker compose --profile app logs --tail 100

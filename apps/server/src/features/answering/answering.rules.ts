@@ -5,6 +5,9 @@ import { fitToField, wordingOf } from "../questions/questions.rules.ts";
 const ONLY_THE_USER = /authori[sz]|sponsor|\bvisas?\b|right to work|work(ing)? rights|eligible to work|legally|citizen|resident|residency|nationalit|work permit|immigration|clearance|export control|salary|compensation|remuneration|\bpay\b|\brate\b|gender|\bsex(ual)?\b|pronoun|\brace\b|racial|ethnic|hispanic|latin[oax]|aboriginal|indigenous|torres strait|veteran|military|disab|neurodiver|lgbt|orientation|transgender|caregiver|religio|criminal|convict|felony|background check|police check|drug|non.?compete|non.?solicit|agreement|\bagree\b|consent|acknowledge|certify|confirm|attest|privacy|terms|\bage\b|\bold are you|18\+? years|years of age|date of birth|social security|passport|relative|family member|referred|government official|previously (worked|employed|applied|interviewed)|ever (worked|been employed|applied|interviewed)|notice period|start date|available to start|relocat|how did you (hear|find|learn|come)|where did you (hear|find)/i;
 export const onlyTheUserMayAnswer = (field: Pick<FormField, "label" | "kind">) => field.kind === "checkbox" || ONLY_THE_USER.test(field.label);
 
+/** Whether the user may ask for a suggestion. A list that only appears while typing cannot be matched by the AI. */
+export const mayHelp = (field: Pick<FormField, "label" | "kind">) => !onlyTheUserMayAnswer(field) && !isFile(field) && field.kind !== "typeahead";
+
 const OPEN_ENDED = /\bwhy\b|describe|tell (us|me)|what (excites|interests|motivates|attracts|draws|appeals|makes you)|\bhow (would|do|have|did) you\b|share (a|an|your|with)|an example|proud|resonates/i;
 export const isOpenEnded = (field: Pick<FormField, "label" | "kind" | "options">) => !field.options.length && ["text", "textarea"].includes(field.kind) && OPEN_ENDED.test(field.label);
 

@@ -36,24 +36,125 @@ services:
       timeout: 3s
       retries: 30
     restart: unless-stopped
-  # Started only by "npm run docker". Otherwise the application runs outside Docker with "npm start".
+  # Carries slow work: large AI requests and everything that opens a form. Postgres has the record, so nothing is lost with it.
+  kafka:
+    image: apache/kafka:4.4.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: CONTAINERS://:19092,HOST://:9092,CONTROLLER://localhost:9093
+      KAFKA_ADVERTISED_LISTENERS: CONTAINERS://kafka:19092,HOST://127.0.0.1:9192
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTAINERS:PLAINTEXT,HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: CONTAINERS
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_OFFSETS_TOPIC_NUM_PARTITIONS: 4
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx384m
+    ports: ["127.0.0.1:9192:9092"]
+    volumes: ["kafka:/var/lib/kafka/data"]
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/9092'"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    restart: unless-stopped
+  # Monitoring: measurements, logs, and the dashboards that show both. The application works without it.
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=90d", "--storage.tsdb.retention.size=2GB"]
+    ports: ["127.0.0.1:9190:9090"]
+    volumes: ["./monitoring/prometheus:/etc/prometheus:ro", "prometheus:/prometheus"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    mem_limit: 256m
+    restart: unless-stopped
+  loki:
+    image: grafana/loki:3.6.24
+    command: ["-config.file=/etc/loki/loki.yml"]
+    ports: ["127.0.0.1:3110:3100"]
+    volumes: ["./monitoring/loki:/etc/loki:ro", "loki:/loki"]
+    mem_limit: 256m
+    restart: unless-stopped
+  grafana:
+    image: grafana/grafana:13.4.1
+    # Without a password of its own it would accept "admin", so it stays closed instead. Everything else still starts.
+    entrypoint: ["/bin/sh", "-c", "[ -n \"$$GF_SECURITY_ADMIN_PASSWORD\" ] && exec /run.sh; echo 'Set GRAFANA_PASSWORD in the file .env to use Grafana'; exec sleep infinity"]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      # Alerts by email use the mail server in .env. Grafana cannot read the encrypted details of the admin page.
+      GF_SMTP_ENABLED: "${SMTP_HOST:+true}"
+      GF_SMTP_HOST: ${SMTP_HOST:-localhost}:${SMTP_PORT:-587}
+      GF_SMTP_USER: ${SMTP_USERNAME:-}
+      GF_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      GF_SMTP_FROM_ADDRESS: ${SMTP_SENDER:-jobpilot@example.com}
+      GF_SMTP_STARTTLS_POLICY: MandatoryStartTLS
+      ALERT_EMAIL: ${ALERT_EMAIL:-nobody@example.com}
+    ports: ["127.0.0.1:3300:3000"]
+    volumes: ["./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro", "./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro", "grafana:/var/lib/grafana"]
+    depends_on: [prometheus, loki]
+    mem_limit: 512m
+    restart: unless-stopped
+  # Started only by "npm run docker". Otherwise the application runs outside Docker with "npm start", which does the AI work too.
   app:
     profiles: ["app"]
     build: .
     image: jobpilot
-    environment:
+    environment: &settings
+      ROLE: app
       DATABASE_URL: postgres://jobpilot:jobpilot@postgres:5432/jobpilot
       QDRANT_URL: http://qdrant:6333
       REDIS_URL: redis://redis:6379
-    # The application has no sign-in. Never publish this port beyond 127.0.0.1.
+      LOKI_URL: http://loki:3100
+      KAFKA_BROKERS: kafka:19092
+      # From the file .env beside this one. The application container never gets the file itself.
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:4100}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_CONNECTION: ${SMTP_CONNECTION:-standard}
+      SMTP_SENDER: ${SMTP_SENDER:-}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    # Without HTTPS, passwords could be read on the way. So this port stays on this computer until there is a server with HTTPS.
     ports: ["127.0.0.1:4100:4100"]
     volumes: ["./data:/data"]
     depends_on:
       postgres: { condition: service_healthy }
       qdrant: { condition: service_healthy }
       redis: { condition: service_started }
+      kafka: { condition: service_started }
+    restart: unless-stopped
+  # Only sends AI requests. For more of them: docker compose --profile app up -d --scale ai-worker=3
+  ai-worker:
+    profiles: ["app"]
+    image: jobpilot
+    environment: { <<: *settings, ROLE: ai }
+    volumes: ["./data:/data"] # the key that decrypts saved API keys, and the local language model
+    depends_on:
+      app: { condition: service_healthy } # which updates the database first
+    mem_limit: 768m
     restart: unless-stopped
 volumes:
   pgdata:
   qdrant:
   redis:
+  kafka:
+  prometheus:
+  loki:
+  grafana:

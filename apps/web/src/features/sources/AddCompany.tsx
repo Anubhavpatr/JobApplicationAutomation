@@ -17,7 +17,7 @@ export function AddCompany() {
     if (result.success) add.mutate(result.data.url, { onSuccess: () => setUrl("") });
   };
   return (
-    <Panel title="Add a company" description="Many companies, in any country, list their jobs on Greenhouse, Lever or Ashby. Open a company's careers page, choose a job, and copy the address.">
+    <Panel title="Add a company" description="Many companies, in any country, list their jobs on Greenhouse, Lever or Ashby. Open a company's careers page, choose a job, and copy the address. Everyone who uses this JobPilot can then use the company too.">
       <form onSubmit={submit} noValidate className="grid justify-items-start gap-3">
         <div className="w-full">
           <Field label="Address of the job page" hint="For example job-boards.greenhouse.io/company, jobs.lever.co/company or jobs.ashbyhq.com/company" error={problem ?? add.error?.message}>

@@ -6,3 +6,8 @@ export class UserFacingError extends Error {
     this.status = status;
   }
 }
+
+/** A service we depend on is in trouble. The same request can work later, so work in the queue waits for it. */
+export class UnavailableError extends UserFacingError {
+  constructor(message: string) { super(message, 502); }
+}

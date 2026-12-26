@@ -1,0 +1,13 @@
+global:
+  scrape_interval: 15s
+scrape_configs:
+  # The backend, either outside Docker ("npm start") or in its container. Only one of them runs, so the other shows as down.
+  - job_name: backend
+    static_configs:
+      - targets: ["host.docker.internal:4101", "app:4101"]
+  # Finds every AI worker that is running in Docker.
+  - job_name: ai-worker
+    dns_sd_configs:
+      - names: ["ai-worker"]
+        type: A
+        port: 4101

@@ -29,7 +29,7 @@ function Companies({ view: { sources, checking } }: { view: SourcesView }) {
   const shown = sources.filter((source) => source.company.toLowerCase().includes(text.trim().toLowerCase()));
   const failing = sources.filter((source) => source.enabled && source.problem).length;
   return (
-    <Panel title={`${sources.length} companies`} description={checking ? "Checking for new jobs. The numbers update as each company is read." : failing ? `${failing} could not be read at the last check.` : "Jobs are checked on the schedule in Settings."}
+    <Panel title={`${sources.length} companies`} description={checking ? "Checking for new jobs. The numbers update as each company is read." : failing ? `${failing} could not be read at the last check.` : "New jobs are looked for automatically. Turning a company off counts only for you."}
       action={<Button icon={RefreshCw} busy={checking || check.isPending} onClick={() => check.mutate()}>Check now</Button>}>
       {(check.error ?? toggle.error) && <Notice kind="bad">{(check.error ?? toggle.error)!.message}</Notice>}
       <Field label="Find a company">{(control) => <input {...control} type="search" value={text} onChange={(e) => setText(e.target.value)} className={CONTROL} />}</Field>

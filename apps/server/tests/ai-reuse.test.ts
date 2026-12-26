@@ -3,44 +3,50 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createServer } from "../src/app/server.ts";
+import { environment } from "../src/config/environment.ts";
 import { pool, query } from "../src/database/postgres/connection.ts";
 import { qdrant } from "../src/database/qdrant/connection.ts";
 import { connectRedis, disconnectRedis, redis } from "../src/database/redis/connection.ts";
 import { askAi, askAiEach, prepareStoredAnswers } from "../src/features/ai/ai.service.ts";
+import { addTestAccount, removeAccounts, type TestAccount } from "./support/accounts.ts";
+import { runStep } from "./support/run-step.ts";
 import { startFakeAi } from "./support/fake-ai.ts";
 
 // Every text gets the same vector, so all questions look alike and only the other checks can tell them apart.
 vi.mock("../src/integrations/embeddings/embeddings.ts", () => ({ EMBEDDING_SIZE: 384, embed: async (texts: string[]) => texts.map(() => new Array(384).fill(0.05)) }));
 
 let app: FastifyInstance;
+let user: TestAccount;
+let other: TestAccount;
 let ai: Awaited<ReturnType<typeof startFakeAi>>;
 beforeAll(async () => { ai = await startFakeAi(); app = await createServer(); await connectRedis(); });
 beforeEach(async () => {
   ai.reset();
   vi.restoreAllMocks();
-  await query("truncate settings, provider_keys, profile");
+  await removeAccounts();
+  [user, other] = [await addTestAccount("Asha"), await addTestAccount("Ben")];
   await redis.flushDb();
-  await qdrant.deleteCollection("test_ai_questions");
   await prepareStoredAnswers();
+  await qdrant.delete(`${environment.vectorPrefix}ai_questions_by_user`, { wait: true, filter: {} });
   await choose({});
+  await choose({}, other);
 });
 afterAll(async () => { await app.close(); await ai.stop(); if (redis.isOpen) disconnectRedis(); await pool.end(); });
 
-const headers = { host: "localhost:4100" };
-const choose = (settings: Partial<Settings>) => app.inject({
+const choose = (settings: Partial<Settings>, { headers } = user) => app.inject({
   method: "PUT", url: "/api/settings", headers,
   payload: SettingsSchema.parse({ provider: "custom", customBaseUrl: ai.url, models: { custom: "fake" }, ...settings }),
 });
-const reuse = async (method: "GET" | "DELETE" = "GET") => (await app.inject({ method, url: "/api/ai/reuse", headers })).json();
+const reuse = async (method: "GET" | "DELETE" = "GET", { headers } = user) => (await app.inject({ method, url: "/api/ai/reuse", headers })).json();
 
 const City = z.object({ city: z.string() });
 const pune = { text: '{"city":"Pune"}' };
 const goa = { text: '{"city":"Goa"}' };
-const ask = (change: Partial<Parameters<typeof askAi<{ city: string }>>[0]> = {}) => askAi({ schema: City, system: "Find the city", input: "I live in Pune", ...change });
+const ask = (change: Partial<Parameters<typeof askAi<{ city: string }>>[1]> = {}, by = user) => askAi(by.id, { purpose: "titles", schema: City, instructions: "Find the city", material: null, untrusted: { text: "I live in Pune" }, ...change });
 
 const Reply = z.object({ answer: z.string() });
-const each = (questions: (string | { question: string; details: string })[], context = "resume v1") =>
-  askAiEach({ schema: Reply, system: "Answer from the resume", context, questions: questions.map((item) => (typeof item === "string" ? { question: item } : item)) });
+const each = (questions: (string | { question: string; details: string })[], material = "resume v1", by = user) =>
+  askAiEach(by.id, { purpose: "answers", schema: Reply, instructions: "Answer from the resume", material, questions: questions.map((item) => (typeof item === "string" ? { question: item } : item)) });
 const replyEach = (...answers: string[]) => ({ text: JSON.stringify({ answers: answers.map((answer, index) => ({ number: index + 1, answer: { answer } })) }) });
 
 it("does not send an identical request twice", async () => {
@@ -54,9 +60,9 @@ it("does not send an identical request twice", async () => {
 it("sends a request again when anything about it differs", async () => {
   ai.replyWith(...Array(6).fill(pune));
   await ask();
-  await ask({ input: "I live in Goa" });
-  await ask({ system: "Name the city" });
-  await ask({ context: "More material" });
+  await ask({ untrusted: { text: "I live in Goa" } });
+  await ask({ instructions: "Name the city" });
+  await ask({ material: "More material" });
   await ask({ schema: z.object({ city: z.string(), country: z.string().optional() }) });
   await choose({ models: { custom: "other-model" } });
   await ask();
@@ -122,12 +128,31 @@ it("clears what is stored", async () => {
 it("suggests titles anew when asked", async () => {
   const profile = emptyProfile();
   profile.facts.fullName = "Asha Rao";
-  await app.inject({ method: "PUT", url: "/api/profile", headers, payload: profile });
+  await app.inject({ method: "PUT", url: "/api/profile", headers: user.headers, payload: profile });
   ai.replyWith({ text: '{"titles":["Engineer"]}' }, { text: '{"titles":["Developer"]}' });
   for (const title of ["Engineer", "Developer"]) {
-    const response = await app.inject({ method: "POST", url: "/api/search/suggestions", headers });
-    expect(response.json().suggestedTitles).toEqual([title]);
+    const response = await app.inject({ method: "POST", url: "/api/search/suggestions", headers: user.headers });
+    await runStep(user.id, response.json().step);
+    expect((await app.inject({ method: "GET", url: "/api/search", headers: user.headers })).json().suggestedTitles).toEqual([title]);
   }
+});
+
+it("never gives one user an answer that was made for another, and clears only their own", async () => {
+  ai.replyWith(pune, goa);
+  expect(await ask()).toEqual({ city: "Pune" });
+  expect(await ask({}, other)).toEqual({ city: "Goa" }); // the same request, but asked again
+  expect([await ask(), await ask({}, other)]).toEqual([{ city: "Pune" }, { city: "Goa" }]);
+
+  ai.replyWith(replyEach("Java"), replyEach("SQL"));
+  expect(await each(["Which language do you use?"])).toEqual([{ answer: "Java" }]);
+  expect(await each(["Which language do you use?"], undefined, other)).toEqual([{ answer: "SQL" }]);
+  expect(await reuse()).toMatchObject({ reused: 1, sent: 2 });
+
+  await reuse("DELETE");
+  expect(await reuse()).toMatchObject({ reused: 0, sent: 0 });
+  expect(await reuse("GET", other)).toMatchObject({ reused: 1, sent: 2 });
+  expect(await each(["Which language do you use?"], undefined, other)).toEqual([{ answer: "SQL" }]);
+  expect(ai.received).toHaveLength(4);
 });
 
 // Last, because it ends the connection.
@@ -138,6 +163,6 @@ it("works without Redis", async () => {
   expect(await ask()).toEqual({ city: "Goa" });
   expect(await each(["Years of Java?"])).toEqual([{ answer: "4" }]);
   expect((await reuse()).available).toBe(false);
-  expect((await app.inject({ method: "DELETE", url: "/api/ai/reuse", headers })).statusCode).toBe(503);
-  expect((await app.inject({ method: "GET", url: "/api/health", headers })).json()).toMatchObject({ ok: true, cache: false });
+  expect((await app.inject({ method: "DELETE", url: "/api/ai/reuse", headers: user.headers })).statusCode).toBe(503);
+  expect((await app.inject({ method: "GET", url: "/api/health", headers: user.headers })).json()).toMatchObject({ ok: true, cache: false });
 });

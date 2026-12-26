@@ -1,31 +1,34 @@
 import { z } from "zod";
-import { AiError, type AiConnection, type AiProvider } from "../ai-provider.ts";
+import { fetchFrom } from "../../../tracing/call-service.ts";
+import { AiError, type AiConnection, type AiProvider, type TokenUse } from "../ai-provider.ts";
 import { parseAnswer } from "../parse-answer.ts";
 
-const MAX_ATTEMPTS = 6;
-const MAX_WAIT_MS = 30_000;
-const ASK_TIMEOUT_MS = 180_000;
+/** A longer pause would only hold up the switch to another provider. */
+const LONGEST_PAUSE_MS = 5_000;
 const LIST_TIMEOUT_MS = 20_000;
 
-const ChatReply = z.object({ choices: z.array(z.object({ message: z.object({ content: z.string().nullish() }) })).min(1) });
+const Tokens = z.object({ prompt_tokens: z.number().default(0), completion_tokens: z.number().default(0), total_tokens: z.number().default(0), prompt_tokens_details: z.object({ cached_tokens: z.number().nullish() }).nullish() });
+const ChatReply = z.object({ choices: z.array(z.object({ finish_reason: z.string().nullish(), message: z.object({ content: z.string().nullish() }) })).min(1), usage: Tokens.nullish() });
 const ModelList = z.object({ data: z.array(z.object({ id: z.string() })) });
 
-export function openAiCompatible({ apiKey, baseUrl }: AiConnection): AiProvider {
+export function openAiCompatible({ name, apiKey, baseUrl, fetch: through }: AiConnection): AiProvider {
   const base = (baseUrl ?? "").replace(/\/+$/, "");
   const headers = { "content-type": "application/json", ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) };
 
   async function send(path: string, timeout: number, body?: object): Promise<Response> {
     try {
-      return await fetch(`${base}${path}`, {
-        method: body ? "POST" : "GET", headers, body: body && JSON.stringify(body), signal: AbortSignal.timeout(timeout),
+      return await fetchFrom({ service: `ai ${name}`, operation: body ? "ask" : "list models", timeoutMs: timeout, passTrace: true, through }, `${base}${path}`, {
+        method: body ? "POST" : "GET", headers, body: body && JSON.stringify(body),
       });
-    } catch {
-      throw new AiError(`Could not reach the AI provider at ${base}.`, true);
+    } catch (error) {
+      if (error instanceof Error && error.name === "TimeoutError") throw new AiError("The AI provider took too long to answer.", "unreachable");
+      throw new AiError(`Could not reach the AI provider at ${base}.`, "unreachable");
     }
   }
 
   return {
-    async ask({ model, schema, system, context, input }) {
+    async ask({ model, schema, system, context, input, maxTokens, timeoutMs }) {
+      const end = performance.now() + timeoutMs;
       const { $schema: _, ...jsonSchema } = z.toJSONSchema(schema);
       const messages = [
         { role: "system", content: `${system}\n\nReply with one JSON object matching this JSON Schema and nothing else:\n${JSON.stringify(jsonSchema)}${context ? `\n\n${context}` : ""}` },
@@ -37,29 +40,16 @@ export function openAiCompatible({ apiKey, baseUrl }: AiConnection): AiProvider 
         { type: "json_object" },
         undefined,
       ];
-      let failure = new AiError("The AI provider did not answer.");
-      let unusableReplies = 0;
-      for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-        const response = await send("/chat/completions", ASK_TIMEOUT_MS, { model, messages, ...(formats[0] ? { response_format: formats[0] } : {}) });
-        if (response.status === 429 || response.status >= 500) {
-          failure = await describe(response);
-          if (attempt < MAX_ATTEMPTS - 1) await pause(waitTime(response, attempt));
-        } else if (response.status === 400 && formats.length > 1) {
-          failure = await describe(response);
-          formats.shift();
-        } else if (!response.ok) {
-          throw await describe(response);
-        } else {
-          try {
-            const reply = parseAnswer(ChatReply, await response.text());
-            return parseAnswer(schema, reply.choices[0].message.content ?? "");
-          } catch (error) {
-            if (!(error instanceof AiError) || ++unusableReplies === 2) throw error;
-            failure = error;
-          }
-        }
+      for (let repeated = false; ;) {
+        const response = await send("/chat/completions", Math.max(end - performance.now(), 1), { model, messages, max_tokens: maxTokens, ...(formats[0] ? { response_format: formats[0] } : {}) });
+        if (response.ok) return readReply(schema, await response.text());
+        const failure = await describe(response);
+        if (response.status === 400 && formats.length > 1) { formats.shift(); continue; }
+        const pause = pauseBefore(response);
+        if (repeated || (response.status !== 429 && response.status < 500) || pause > LONGEST_PAUSE_MS) throw failure;
+        repeated = true;
+        await new Promise((resolve) => setTimeout(resolve, pause));
       }
-      throw failure;
     },
     async listModels() {
       const response = await send("/models", LIST_TIMEOUT_MS);
@@ -69,15 +59,29 @@ export function openAiCompatible({ apiKey, baseUrl }: AiConnection): AiProvider 
   };
 }
 
+function readReply<T>(schema: z.ZodType<T>, text: string) {
+  const { choices: [{ message, finish_reason }], usage } = parseAnswer(ChatReply, text);
+  const use = usage ? count(usage) : undefined;
+  if (finish_reason === "length") throw new AiError("The AI's answer was too long and got cut off. Try again or choose another model.", "reply", use);
+  return { data: parseAnswer(schema, message.content ?? "", use), use: use ?? { input: 0, cached: 0, written: 0, output: 0 } };
+}
+
+function count({ prompt_tokens, completion_tokens, total_tokens, prompt_tokens_details }: z.infer<typeof Tokens>): TokenUse {
+  const cached = Math.min(prompt_tokens_details?.cached_tokens ?? 0, prompt_tokens);
+  // Gemini counts what it thinks only in the total, but charges for it.
+  return { input: prompt_tokens - cached, cached, written: 0, output: Math.max(completion_tokens, total_tokens - prompt_tokens) };
+}
+
 async function describe(response: Response): Promise<AiError> {
-  if (response.status === 401 || response.status === 403) return new AiError("The AI provider did not accept the API key.", true);
-  if (response.status === 429) return new AiError("The AI provider's rate limit was reached. Wait a little and try again.", true);
-  return new AiError(`The AI provider returned an error (${response.status}): ${(await response.text()).slice(0, 300)}`, response.status >= 500 || response.status === 402);
+  const { status } = response;
+  const text = (await response.text()).slice(0, 300);
+  if (status === 401 || status === 403 || (status === 400 && /api.?key (?:not valid|invalid|expired)|invalid api.?key/i.test(text))) return new AiError("The AI provider did not accept the API key.", "key");
+  if (status === 402) return new AiError("The credit for the AI provider is used up.", "credit");
+  if (status === 429) return new AiError("The AI provider's rate limit was reached. Wait a little and try again.", "limit");
+  return new AiError(`The AI provider returned an error (${status}): ${text}`, status >= 500 ? "provider" : "request");
 }
 
-function waitTime(response: Response, attempt: number) {
+function pauseBefore(response: Response) {
   const requested = Number(response.headers.get("retry-after") ?? NaN) * 1000;
-  return Math.min(Number.isFinite(requested) ? requested : 1000 * 2 ** attempt, MAX_WAIT_MS);
+  return Number.isFinite(requested) ? requested : 1000;
 }
-
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

@@ -23,6 +23,7 @@ Applied to this project:
 | --- | --- | --- |
 | Job boards | Greenhouse, Lever, Ashby | Yes: one interface, one module each |
 | AI providers | Claude, Gemini, Groq, custom | Yes: one interface. Gemini, Groq and custom share one OpenAI-compatible implementation |
+| Queue | Kafka | No: used directly |
 | Main database | Postgres | No: use it directly |
 | Vector database | Qdrant | No: use it directly |
 | Cache | Redis | No: use it directly |
@@ -98,6 +99,28 @@ These rules apply to every app and package: backend, dashboard, extension and sh
 - A bug fix comes with a test that fails without it.
 - Tests never contact a real employer's form.
 
+## 7. Traceability
+
+Anyone looking into a problem must be able to follow a piece of work from start to result. This applies to **existing code as well
+as new code**, wherever it is possible. What the product must offer is in `spec.md` (OBS-1 to OBS-6).
+
+- **Carry the tracing number.** Each request, step, message and outgoing call takes it from its caller and passes it on. Only the
+  start of new work creates one.
+- **Log what matters:** the start and end of each step, changes of state, retries, refusals, automatic decisions and failures.
+  Not every function call.
+- **Log named fields, not sentences to search in:** tracing number, account ID, application ID, step, status, duration, and
+  provider and model for AI calls.
+- **Measure** every external call and every step: how many, how long, and how many failed. Never use IDs as measurement labels,
+  because each new value takes up storage.
+- **Never record personal data or secrets.** Log IDs, sizes and reasons instead of resumes, answers, emails, links or keys.
+- **Use the shared logging and measuring modules.** No `console` in backend code, and no direct use of Loki or Prometheus
+  in features.
+- **Log an error once**, where it is handled, with its cause.
+- **Existing code** is brought up to this standard when the shared modules are built. After that, code that is changed and does not
+  yet meet it is corrected in the same change.
+- **Where it is not possible**, such as in pure rule functions or before logging has started, the caller records it instead.
+- **Test it** for each main flow: the tracing number reaches the end, and no personal data is recorded.
+
 ## Review checklist
 
 - [ ] Does each new abstraction have at least two real or required cases?
@@ -105,4 +128,6 @@ These rules apply to every app and package: backend, dashboard, extension and sh
 - [ ] Is every file in a feature or purpose folder, with only the entry file directly in `src`?
 - [ ] Are business rules free of HTTP, SQL and browser code?
 - [ ] Is outside data validated, and is every external call limited by a timeout?
+- [ ] Can the work be followed by its tracing number, including in existing code that was changed?
+- [ ] Are logs, measurements and messages free of personal data and secrets?
 - [ ] Are the rules in `spec.md` still enforced and tested?

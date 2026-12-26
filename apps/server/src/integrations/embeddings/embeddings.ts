@@ -1,14 +1,16 @@
 import path from "node:path";
 import { env, pipeline, type FeatureExtractionPipeline } from "@huggingface/transformers";
 import { environment } from "../../config/environment.ts";
+import { callService } from "../../tracing/call-service.ts";
 
 export const EMBEDDING_SIZE = 384;
 const BATCH = 16;
+const LOAD_TIMEOUT_MS = 10 * 60_000; // the first time it is a download
 env.cacheDir = path.join(environment.dataFolder, "models");
 
 let loading: Promise<FeatureExtractionPipeline> | undefined;
 function load() {
-  loading ??= (pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2", { dtype: "q8" }) as Promise<FeatureExtractionPipeline>)
+  loading ??= callService({ service: "language model", operation: "load", timeoutMs: LOAD_TIMEOUT_MS }, () => pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2", { dtype: "q8" }) as Promise<FeatureExtractionPipeline>)
     .catch((error) => { loading = undefined; throw error; }); // so a failed download can be tried again
   return loading;
 }

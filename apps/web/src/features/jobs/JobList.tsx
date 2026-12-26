@@ -25,10 +25,10 @@ export function JobList({ view, page, onPage }: { view: SearchView; page: number
     <section aria-label="Matching jobs" className="grid gap-3">
       {view.hasProfile && <QueuePanel queue={queue} selected={selected.size} onQueueSelected={() => queue.mutate({ jobIds: [...selected] }, { onSuccess: () => setSelected(new Set()) })} />}
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h2 id="job-count" role="status" className="scroll-mt-4 text-[17px] font-semibold">
+        <div role="status"><h2 id="job-count" className="scroll-mt-4 text-[17px] font-semibold">
           {data ? `${data.total.toLocaleString("en")} ${data.total === 1 ? "job" : "jobs"} found` : "Jobs"}
           {data && view.hasProfile && data.unscored > 0 && !data.problem && <span className="block text-sm font-normal text-muted">Scoring {data.unscored.toLocaleString("en")} of them…</span>}
-        </h2>
+        </h2></div>
         <div className="w-full sm:w-72">
           <Field label="Search in these jobs">
             {(control) => <input {...control} type="search" placeholder="Title or company" value={text} onChange={(e) => { setText(e.target.value); onPage(1); }} className={CONTROL} />}

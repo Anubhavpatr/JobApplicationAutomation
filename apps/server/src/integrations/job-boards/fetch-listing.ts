@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { fetchFrom } from "../../tracing/call-service.ts";
 import { UserFacingError } from "../../errors/user-facing-error.ts";
 
 const TIMEOUT_MS = 60_000;
@@ -8,7 +9,7 @@ export async function fetchListing<T>(url: string, schema: z.ZodType<T>): Promis
   for (let attempt = 1; ; attempt++) {
     let response: Response;
     try {
-      response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { accept: "application/json" } });
+      response = await fetchFrom({ service: `board ${new URL(url).hostname.split(".").at(-2)}`, operation: "read listing", timeoutMs: TIMEOUT_MS }, url, { headers: { accept: "application/json" } });
     } catch {
       throw new UserFacingError("The job board could not be reached.", 502);
     }

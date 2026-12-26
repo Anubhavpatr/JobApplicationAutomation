@@ -14,13 +14,17 @@
     "build": "npm run build -w @jobpilot/web && npm run build -w @jobpilot/extension",
     "start": "npm run db && npm run build && npm start -w @jobpilot/server",
     "docker": "docker compose --profile app up -d --build --wait",
+    "backup": "npm run backup -w @jobpilot/server",
+    "reset-admin": "npm run reset-admin -w @jobpilot/server",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:volume": "vitest run --config vitest.volume.config.ts"
   },
   "devDependencies": {
     "@types/chrome": "^0.3.10",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",

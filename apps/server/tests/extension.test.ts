@@ -4,7 +4,8 @@ import type { Page } from "playwright-core";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { environment } from "../src/config/environment.ts";
 import { query } from "../src/database/postgres/connection.ts";
-import { addJob, answerAll, app, call, close, detail, forms, lever, queue, reset, start, stop, until } from "./support/bench.ts";
+import { addTestAccount, type TestAccount } from "./support/accounts.ts";
+import { addJob, answerAll, app, call, close, detail, forms, lever, queue, reset, start, stop, until, user } from "./support/bench.ts";
 import { openChromeWithExtension } from "./support/chrome-with-extension.ts";
 
 vi.setConfig({ testTimeout: 180_000, hookTimeout: 120_000 });
@@ -25,9 +26,23 @@ beforeAll(async () => {
   await Promise.all(ids.map((id) => until(id, "ready")));
   await stop();
   chrome = await openChromeWithExtension(`http://localhost:${environment.port}`, forms.url);
+  await connect(user);
 });
 beforeEach(async () => { await query("update applications set state = 'needs_you'"); forms.submissions.length = 0; });
 afterAll(async () => { await stop(); await chrome?.close(); await close(); });
+
+const openPopup = async () => {
+  const popup = await chrome.context.newPage();
+  await popup.goto(`chrome-extension://${EXTENSION_ID}/index.html`);
+  return popup;
+};
+async function connect(to: TestAccount) {
+  const popup = await openPopup();
+  await popup.getByLabel("Code").fill((await call("POST", "/extension/code", undefined, to)).body.code.toLowerCase());
+  await popup.getByRole("button", { name: "Connect" }).click();
+  await popup.getByText("Connected to JobPilot as").waitFor();
+  await popup.close();
+}
 
 /** The panel is closed off from the page, so it is used the way a person does: by looking at the accessibility tree and clicking. */
 async function inPanel(page: Page) {
@@ -76,7 +91,7 @@ it.each(FORMS.map((form, index) => [form, index + 1] as const))("fills %s, leave
 });
 
 it("shows what is left, and does not mistake a form with errors for a confirmation", async () => {
-  await query("update jobs set form_url = $1 where id = 2", [`${forms.url}/lever/two?extra=1&after=error`]);
+  await query("update jobs set form_url = $1 where id = (select job_id from applications where id = 2)", [`${forms.url}/lever/two?extra=1&after=error`]);
   const { page, panel } = await open("lever/two?extra=1&after=error");
   await panel.press("Fill in the form");
   await panel.sees('"Why did you leave your last job?" is not answered.');
@@ -109,12 +124,33 @@ it("offers nothing for applications that were not handed to the user", async () 
 
 it("shows in its popup what is waiting, and follows changes", async () => {
   await query("update applications set state = 'ready' where id = 1");
-  const popup = await chrome.context.newPage();
-  await popup.goto(`chrome-extension://${EXTENSION_ID}/index.html`);
+  const popup = await openPopup();
   await popup.getByText("Connected to JobPilot").waitFor();
   await popup.getByText("1 application to review").waitFor();
   expect(await popup.getByRole("link", { name: /Company lever/ }).getAttribute("href")).toBe(`http://localhost:${environment.port}/#/applications/2`);
   await call("POST", "/applications/1/skip");
   await popup.getByText("Nothing to review").waitFor();
   await popup.close();
+});
+
+it("shows nothing of another account, and stops when it is disconnected in the dashboard", async () => {
+  const other = await addTestAccount("Ben");
+  const [{ id }] = (await call("GET", "/extension/connections")).body.connections;
+  const popup = await openPopup();
+  await popup.getByText("Connected to JobPilot as Asha").waitFor();
+  expect((await call("DELETE", `/extension/connections/${id}`, undefined, other)).status).toBe(404);
+  await call("DELETE", `/extension/connections/${id}`);
+  await popup.getByLabel("Code").waitFor(); // it notices by itself
+  await popup.close();
+
+  const silent = await open(FORMS[0]!);
+  await silent.page.waitForTimeout(1_500);
+  expect(await silent.panel.has("Fill in the form")).toBe(false);
+  await silent.page.close();
+
+  await connect(other);
+  const theirs = await open(FORMS[0]!);
+  await theirs.page.waitForTimeout(1_500);
+  expect(await theirs.panel.has("Fill in the form")).toBe(false);
+  await theirs.page.close();
 });

@@ -2,6 +2,7 @@ import { AnswerInputSchema, type Question } from "@jobpilot/contracts";
 import { Button, Notice } from "@jobpilot/ui";
 import { Save } from "lucide-react";
 import type { ReactNode } from "react";
+import { AnswerHelp } from "../answer-help/AnswerHelp.tsx";
 import { AnswerInput } from "../../components/AnswerInput.tsx";
 import { setDraft, useDraft } from "../../lib/drafts.ts";
 import { useSaveAnswer } from "./questions.queries.ts";
@@ -27,6 +28,7 @@ export function AnswerForm({ question, label, onDone, children }: { question: Qu
           <button type="button" className="min-h-8 font-semibold text-accent hover:underline" onClick={() => change(multiple ? options.filter((option) => suggestion.split(", ").includes(option)) : [suggestion])}>Use this<span className="sr-only"> suggestion</span></button>
         </div>
       )}
+      {question.helpAllowed && <AnswerHelp about={{ question: question.id }} typed={values} onUse={change} />}
       {save.error && <Notice kind="bad">{save.error.message}</Notice>}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" primary icon={Save} busy={save.isPending} disabled={!checked.success}>{label}</Button>

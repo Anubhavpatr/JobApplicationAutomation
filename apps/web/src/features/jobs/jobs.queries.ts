@@ -1,6 +1,7 @@
-import { JobDetailSchema, JobListSchema, JobPlacesSchema, PlaceListSchema, SearchViewSchema, type SearchPreferences, type SearchView } from "@jobpilot/contracts";
+import { JobDetailSchema, JobListSchema, JobPlacesSchema, PlaceListSchema, SearchViewSchema, StartedStepSchema, type SearchPreferences, type SearchView } from "@jobpilot/contracts";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api.ts";
+import { useStep } from "../../lib/use-step.ts";
 
 const SEARCH = ["search"];
 
@@ -42,10 +43,4 @@ export function useChangePreferences() {
   return { change, error: save.error };
 }
 
-export function useSuggestTitles() {
-  const queries = useQueryClient();
-  return useMutation({
-    mutationFn: () => api("/search/suggestions", SearchViewSchema, { method: "POST" }),
-    onSuccess: () => queries.invalidateQueries({ queryKey: SEARCH }),
-  });
-}
+export const useSuggestTitles = () => useStep(() => api("/search/suggestions", StartedStepSchema, { method: "POST" }));
