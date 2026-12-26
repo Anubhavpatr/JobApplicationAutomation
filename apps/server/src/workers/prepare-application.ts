@@ -2,9 +2,9 @@ import type { Answer, FillInstruction, FormField } from "@jobpilot/contracts";
 import type { Browser } from "playwright-core";
 import { UserFacingError } from "../errors/user-facing-error.ts";
 import { chooseAnswers, keepReviewed, type OpenQuestion } from "../features/answering/answering.service.ts";
-import { finishAsReady, prepareDocuments, readForPreparing, waitForAnswers } from "../features/applications/applications.service.ts";
+import { finishAsReady, prepareDocuments, readForPreparing, recordResumeVersion, waitForAnswers } from "../features/applications/applications.service.ts";
 import { getApplicationJob } from "../features/jobs/jobs.service.ts";
-import { getProfile } from "../features/profile/profile.service.ts";
+import { getProfileVersion } from "../features/profile/profile.service.ts";
 import { nameFollowUps } from "../features/questions/questions.rules.ts";
 import { askUser } from "../features/questions/questions.service.ts";
 import { openForm } from "../integrations/browser/form-page.ts";
@@ -13,10 +13,12 @@ import { openForm } from "../integrations/browser/form-page.ts";
 const MOST_ROUNDS = 4;
 
 /** Prepares one application up to review. Nothing is sent, and the form never receives the resume or the letter. */
-export async function prepareApplication(id: number, browser: Browser) {
-  const [application, { profile, saved }] = await Promise.all([readForPreparing(id), getProfile()]);
+export async function prepareApplication(userId: number, id: number, browser: Browser) {
+  const application = await readForPreparing(id);
   if (!application) return;
-  if (!saved) throw new UserFacingError("Save your resume in Profile first.", 409);
+  // After an edit during review, the version that was reviewed still counts.
+  const profile = await getProfileVersion(userId, application.keepAnswers ? application.resumeVersionId : null);
+  await recordResumeVersion(id, profile.versionId);
   const job = await getApplicationJob(application.jobId);
   if (job.closed) throw new UserFacingError("The company closed this job.");
 
@@ -24,7 +26,7 @@ export async function prepareApplication(id: number, browser: Browser) {
   let documents: ReturnType<typeof prepareDocuments> | undefined;
   try {
     let fields = await form.read();
-    documents = prepareDocuments(id, browser, profile, job); // at the same time as choosing the answers
+    documents = prepareDocuments(userId, id, browser, profile, job); // at the same time as choosing the answers
     documents.catch(() => undefined); // reported below
     const letter = documents.then(({ coverLetter }) => (application.sendLetter ? coverLetter : undefined));
     letter.catch(() => undefined);
@@ -35,7 +37,7 @@ export async function prepareApplication(id: number, browser: Browser) {
     for (let round = 0; round < MOST_ROUNDS && unknown.length; round++) {
       const kept = application.keepAnswers ? keepReviewed(unknown, application.answers) : [];
       const wanted = new Set(unknown.map(({ key }) => key).filter((key) => !kept.some((answer) => answer.key === key)));
-      const chosen = await chooseAnswers(nameFollowUps(fields).filter(({ key }) => wanted.has(key)), job, profile, () => letter);
+      const chosen = await chooseAnswers(userId, nameFollowUps(fields).filter(({ key }) => wanted.has(key)), job, profile, () => letter);
       answers.push(...kept, ...chosen.answers);
       open = chosen.open;
       if (open.length) break;
@@ -50,11 +52,11 @@ export async function prepareApplication(id: number, browser: Browser) {
     }
     await documents;
     if (open.length) {
-      await askUser(id, open, job, profile.resume.experience.map(({ company }) => company));
-      await waitForAnswers(id, fields, answers, open.length);
+      await askUser(userId, id, open, job, profile.resume.experience.map(({ company }) => company));
+      await waitForAnswers(userId, id, fields, answers, open.length);
       return;
     }
-    await finishAsReady(id, { fields, answers, problems: problemsOf(fields, answers, results, unknown), screenshot: await form.screenshot() });
+    await finishAsReady(userId, id, { fields, answers, problems: problemsOf(fields, answers, results, unknown), screenshot: await form.screenshot() });
   } finally {
     await Promise.allSettled([documents, form.close()]); // nothing may go on after the worker is released
   }

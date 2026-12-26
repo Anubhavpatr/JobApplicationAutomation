@@ -10,6 +10,14 @@ export const PageQuerySchema = z.object({ url: z.url({ protocol: /^https?$/ }).m
 export const PageMatchSchema = z.object({ application: ApplicationSchema.pick({ id: true, title: true, company: true, state: true }).nullable() });
 export type PageMatch = z.infer<typeof PageMatchSchema>;
 
+/** The dashboard shows this code, and the user types it into the extension. It works once, for a few minutes. */
+export const ExtensionCodeSchema = z.object({ code: z.string(), expiresAt: z.string() });
+export type ExtensionCode = z.infer<typeof ExtensionCodeSchema>;
+export const ConnectSchema = z.object({ code: z.string().trim().min(1, "Enter the code from Settings in the dashboard").max(20) });
+export const ConnectedSchema = z.object({ token: z.string(), name: z.string() });
+export const ConnectionListSchema = z.object({ connections: z.array(z.object({ id: z.number(), connectedAt: z.string(), usedAt: z.string() })) });
+export type ConnectionList = z.infer<typeof ConnectionListSchema>;
+
 const FormFileSchema = z.object({ name: z.string(), type: z.string(), base64: z.string() });
 
 /** Everything the user approved for one form, ready to be filled in. */

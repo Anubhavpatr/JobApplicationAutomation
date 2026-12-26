@@ -7,9 +7,15 @@ const envFile = path.join(projectRoot, ".env");
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 export const environment = {
+  projectRoot,
   /** Everything stays on this computer. Only the Docker image changes this, and its port is still published to this computer only. */
   host: process.env.HOST || "127.0.0.1",
   port: Number(process.env.PORT || 4100),
+  /** The address in links that are emailed, and the only other address the dashboard may be opened at. */
+  publicUrl: (process.env.PUBLIC_URL || `http://localhost:${process.env.PORT || 4100}`).replace(/\/+$/, ""),
+  /** Only used while there is no admin account (ACC-2). */
+  adminUsername: process.env.ADMIN_USERNAME?.trim() || "",
+  adminPassword: process.env.ADMIN_PASSWORD || "",
   databaseUrl: process.env.DATABASE_URL || "postgres://jobpilot:jobpilot@127.0.0.1:5544/jobpilot",
   qdrantUrl: process.env.QDRANT_URL || "http://127.0.0.1:6533",
   redisUrl: process.env.REDIS_URL || "redis://127.0.0.1:6479",

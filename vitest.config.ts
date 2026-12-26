@@ -8,6 +8,7 @@ export const testEnvironment = {
   DATA_DIR: path.join(tmpdir(), "jobpilot-test-data"),
   QDRANT_PREFIX: "test_",
   REDIS_URL: "redis://127.0.0.1:6479/1",
+  ADMIN_USERNAME: "", ADMIN_PASSWORD: "", PUBLIC_URL: "http://localhost:4100",
   ANTHROPIC_API_KEY: "", GEMINI_API_KEY: "", GROQ_API_KEY: "", CUSTOM_AI_API_KEY: "",
 };
 

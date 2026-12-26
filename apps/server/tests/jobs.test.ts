@@ -9,6 +9,7 @@ import { rankJobs } from "../src/features/jobs/ranking.ts";
 import { searchPlaces } from "../src/features/places/place-index.ts";
 import { suggestTitlesForNewResume } from "../src/features/search-preferences/search.service.ts";
 import { addStarterCompanies, checkAllSources, checkDueSources } from "../src/features/sources/sources.service.ts";
+import { addTestAccount, removeAccounts, type TestAccount } from "./support/accounts.ts";
 import { startFakeAi } from "./support/fake-ai.ts";
 
 // Compares texts by shared words. The real model is a download, and its quality is not what these tests check.
@@ -20,6 +21,8 @@ const embed = vi.hoisted(() => vi.fn(async (texts: string[]) => texts.map((text)
 vi.mock("../src/integrations/embeddings/embeddings.ts", () => ({ EMBEDDING_SIZE: 384, embed }));
 
 let app: FastifyInstance;
+let user: TestAccount;
+let other: TestAccount;
 let ai: Awaited<ReturnType<typeof startFakeAi>>;
 type Posting = { id: string; text: string; location?: string; about?: string; remote?: boolean; daysOld?: number };
 let boards: Record<string, Posting[] | number> = {};
@@ -46,14 +49,15 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   ai.reset(); boards = {}; requested.length = 0; embed.mockClear();
-  await query("truncate settings, provider_keys, profile, sources, jobs, applications, questions restart identity cascade");
-  await query("update search_preferences set value = '{}', suggested_titles = '{}', suggested_for = null");
+  await query("truncate sources, jobs restart identity cascade");
+  await removeAccounts();
+  [user, other] = [await addTestAccount("Asha"), await addTestAccount("Ben")];
   if ((await qdrant.collectionExists(`${environment.vectorPrefix}jobs`)).exists) await qdrant.deleteCollection(`${environment.vectorPrefix}jobs`);
 });
 afterAll(async () => { vi.unstubAllGlobals(); await app.close(); await ai.stop(); await pool.end(); });
 
-async function call(method: "GET" | "PUT" | "POST", url: string, body?: object) {
-  const response = await app.inject({ method, url: `/api${url}`, headers: { host: "localhost:4100" }, ...(body ? { payload: body } : {}) });
+async function call(method: "GET" | "PUT" | "POST", url: string, body?: object, { headers } = user) {
+  const response = await app.inject({ method, url: `/api${url}`, headers, ...(body ? { payload: body } : {}) });
   return { status: response.statusCode, body: response.json() };
 }
 const add = (company: string) => call("POST", "/sources", { url: `https://jobs.lever.co/${company}` });
@@ -109,11 +113,15 @@ it("checks only boards that are due, and never ones turned off", async () => {
   expect((await titles()).sort()).toEqual(["One", "Two"]);
   await query("update sources set checked_at = now() - interval '7 hours' where company <> 'One'");
   requested.length = 0;
+  await query("update accounts set state = 'disabled' where id = $1", [other.id]);
   await checkDueSources();
   expect(requested).toEqual(["two"]);
+  await query("update accounts set state = 'active'");
+  await checkDueSources();
+  expect(requested).toEqual(["two", "off"]); // another user still has it turned on
   await addStarterCompanies();
   await addStarterCompanies();
-  expect((await query("select 1 from sources where company = 'Off' and not enabled")).length).toBe(1);
+  expect((await call("GET", "/sources")).body.sources.find((source: { company: string }) => source.company === "Off").enabled).toBe(false);
 });
 
 it("filters by title, excluded words, remote work and age", async () => {
@@ -163,7 +171,7 @@ it("scores jobs against the resume, and again only when the resume or advert cha
   expect((await call("GET", "/jobs")).body.jobs[0].score).toBeNull();
   await call("PUT", "/profile", profile(["Java", "SQL"]));
   expect((await call("GET", "/jobs")).body.unscored).toBe(2);
-  await rankJobs();
+  await rankJobs([user.id]);
   const { jobs, unscored } = (await call("GET", "/jobs")).body;
   expect(unscored).toBe(0);
   expect(jobs[0]).toMatchObject({ title: "Software engineer", matchedSkills: ["Java", "SQL"], missingSkills: [] });
@@ -172,27 +180,27 @@ it("scores jobs against the resume, and again only when the resume or advert cha
 
   embed.mockClear();
   await call("PUT", "/profile", { ...profile(["Java", "SQL"]), facts: { ...profile([]).facts, city: "Pune" } });
-  await checkAllSources(); await rankJobs();
+  await checkAllSources(); await rankJobs([user.id]);
   expect(embed).not.toHaveBeenCalled();
   boards.example = [{ id: "a", text: "Software engineer", about: "Rust" }, { id: "b", text: "Chef", about: "Cooking, Terraform" }];
-  await checkAllSources(); await rankJobs();
-  expect(embed.mock.calls.flatMap(([texts]) => texts)).toHaveLength(2); // the resume and the changed advert
+  await checkAllSources(); await rankJobs([user.id]);
+  expect(embed.mock.calls.flatMap(([texts]) => texts)).toEqual(["Software engineer\nRust"]); // only the changed advert
   expect((await call("GET", "/jobs?search=software")).body.jobs[0].missingSkills).toEqual(["Rust"]);
 });
 
 it("recovers when the vector database was emptied, and reports a failing model", async () => {
   boards.example = [{ id: "a", text: "Engineer" }];
   await add("example"); await prefer({});
-  await call("PUT", "/profile", profile(["Java"])); await rankJobs();
+  await call("PUT", "/profile", profile(["Java"])); await rankJobs([user.id]);
   await qdrant.deleteCollection(`${environment.vectorPrefix}jobs`);
-  await call("PUT", "/profile", profile(["Java", "SQL"])); await rankJobs();
+  await call("PUT", "/profile", profile(["Java", "SQL"])); await rankJobs([user.id]);
   expect((await call("GET", "/jobs")).body).toMatchObject({ unscored: 0, problem: null });
   const silent = vi.spyOn(console, "error").mockImplementation(() => undefined);
   embed.mockRejectedValueOnce(new Error("offline"));
-  await call("PUT", "/profile", profile(["Rust"])); await rankJobs();
+  await call("PUT", "/profile", profile(["Rust"])); await rankJobs([user.id]);
   expect((await call("GET", "/jobs")).body).toMatchObject({ unscored: 1, problem: expect.stringMatching(/internet/) });
   silent.mockRestore();
-  await rankJobs();
+  await rankJobs([user.id]);
   expect((await call("GET", "/jobs")).body).toMatchObject({ unscored: 0, problem: null });
 });
 
@@ -200,17 +208,34 @@ it("suggests titles for a new resume without touching the confirmed ones", async
   await call("PUT", "/settings", SettingsSchema.parse({ provider: "custom", customBaseUrl: ai.url, models: { custom: "fake" } }));
   await prefer({ titles: ["My own title"] });
   ai.replyWith({ text: JSON.stringify({ titles: ["Backend engineer", "software ENGINEER"] }) });
-  await call("PUT", "/profile", profile(["Java"])); await suggestTitlesForNewResume();
+  await call("PUT", "/profile", profile(["Java"])); await suggestTitlesForNewResume(user.id);
   const { body } = await call("GET", "/search");
   expect(body.suggestedTitles).toEqual(["Backend engineer", "software ENGINEER"]);
   expect(body.preferences.titles).toEqual(["My own title"]);
   expect(JSON.stringify(ai.received)).not.toContain("Asha Rao"); // names are not needed for this
-  await suggestTitlesForNewResume();
+  await suggestTitlesForNewResume(user.id);
   expect(ai.received).toHaveLength(1);
 
   const silent = vi.spyOn(console, "warn").mockImplementation(() => undefined);
   ai.replyWith({ status: 400 });
-  await call("PUT", "/profile", profile(["Java"], "Data analyst")); await suggestTitlesForNewResume();
+  await call("PUT", "/profile", profile(["Java"], "Data analyst")); await suggestTitlesForNewResume(user.id);
   expect((await call("GET", "/search")).body.suggestedTitles).toEqual(["Data analyst"]);
   silent.mockRestore();
+});
+
+it("keeps the choices and scores of two users apart", async () => {
+  boards.example = [{ id: "a", text: "Engineer", about: "Java" }, { id: "b", text: "Chef", about: "Cooking" }];
+  await add("example");
+  await prefer({ titles: ["Engineer"] });
+  await call("PUT", "/search", SearchPreferencesSchema.parse({ places: [], titles: ["Chef"] }), other);
+  await call("PUT", "/profile", profile(["Java"]));
+  await call("PUT", "/profile", profile(["Cooking"], "Chef"), other);
+  await rankJobs([user.id, other.id]);
+  const list = async (as: TestAccount) => (await call("GET", "/jobs", undefined, as)).body;
+  expect((await list(user)).jobs).toMatchObject([{ title: "Engineer", matchedSkills: ["Java"] }]);
+  expect((await list(other)).jobs).toMatchObject([{ title: "Chef", score: expect.any(Number) }]);
+
+  const [{ id }] = (await call("GET", "/sources")).body.sources;
+  await call("PUT", `/sources/${id}`, { enabled: false });
+  expect([(await list(user)).total, (await list(other)).total]).toEqual([0, 1]);
 });

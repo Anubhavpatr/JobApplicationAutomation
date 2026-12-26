@@ -1,11 +1,13 @@
 import { ApplicationDetailSchema, PageMatchSchema, PreparedFormSchema, type PageMatch } from "@jobpilot/contracts";
 import { api } from "../lib/backend.ts";
+import { protectConnection, readConnection } from "../lib/connection.ts";
 import { RequestSchema, type Envelope, type Reply, type RequestType } from "../lib/messages.ts";
 import { forgetPressed, readPressed, rememberPressed } from "./pressed-tabs.ts";
 
 interface Page { url: string; tab: number }
 
-const match = ({ url }: Page): Promise<PageMatch> => api(`/extension/match?url=${encodeURIComponent(url)}`, PageMatchSchema);
+/** While the extension is not connected it stays silent on job pages. The popup asks for the code. */
+const match = async ({ url }: Page): Promise<PageMatch> => !(await readConnection()) ? { application: null } : api(`/extension/match?url=${encodeURIComponent(url)}`, PageMatchSchema);
 const markSubmitted = (id: number, confirmedBySite: boolean) => api(`/applications/${id}/outcome`, ApplicationDetailSchema, { method: "PUT", body: { submitted: true, confirmedBySite } });
 
 const HANDLERS: { [Type in RequestType]: (page: Page) => Promise<Reply<Type>> } = {
@@ -31,6 +33,8 @@ const HANDLERS: { [Type in RequestType]: (page: Page) => Promise<Reply<Type>> } 
     return null;
   },
 };
+
+void protectConnection();
 
 // One at a time, because the confirmation can arrive while Submit is still being noted.
 let previous: Promise<unknown> = Promise.resolve();

@@ -8,22 +8,22 @@ import * as stored from "./stored-answers.ts";
 type Question<T> = Omit<AiRequest<T>, "model">;
 
 /**
- * Asks whichever provider and model are selected right now, so a switch applies to the next request. A request
+ * Asks for one user, with whichever provider and model are selected right now, so a switch applies to the next request. A request
  * identical to an earlier one is not sent again, unless `fresh` asks for a new answer.
  */
-export async function askAi<T>({ fresh = false, ...request }: Question<T> & { fresh?: boolean }): Promise<T> {
-  const ai = await getSelectedAi();
+export async function askAi<T>(userId: number, { fresh = false, ...request }: Question<T> & { fresh?: boolean }): Promise<T> {
+  const ai = await getSelectedAi(userId);
   const key = stored.hashOf(ai.identity, request.system, request.context, z.toJSONSchema(request.schema), request.input);
   if (ai.reuseAnswers && !fresh) {
-    const found = request.schema.safeParse(await stored.findExact(key));
+    const found = request.schema.safeParse(await stored.findExact(userId, key));
     if (found.success) {
-      await stored.count("reused");
+      await stored.count(userId, "reused");
       return found.data;
     }
   }
-  await stored.count("sent");
+  await stored.count(userId, "sent");
   const answer = await ai.provider.ask({ ...request, model: ai.model });
-  if (ai.reuseAnswers) await stored.store(key, answer);
+  if (ai.reuseAnswers) await stored.store(userId, key, answer);
   return answer;
 }
 
@@ -41,8 +41,8 @@ interface EachRequest<T> {
  * Only the rest are sent, together in one request. Use it only where a question's wording and `context` fully
  * decide the answer, never for text written for one job. A question the AI skips gives undefined.
  */
-export async function askAiEach<T>({ schema, system, context, questions }: EachRequest<T>): Promise<(T | undefined)[]> {
-  const ai = await getSelectedAi();
+export async function askAiEach<T>(userId: number, { schema, system, context, questions }: EachRequest<T>): Promise<(T | undefined)[]> {
+  const ai = await getSelectedAi(userId);
   const jsonSchema = z.toJSONSchema(schema);
   const items = questions.map(({ question, details = "" }) => {
     const surroundings = stored.hashOf(ai.identity, system, context, jsonSchema, details);
@@ -51,16 +51,16 @@ export async function askAiEach<T>({ schema, system, context, questions }: EachR
   const results: (T | undefined)[] = items.map(() => undefined);
   if (ai.reuseAnswers) {
     for (const [index, item] of items.entries()) {
-      const found = schema.safeParse(await stored.findExact(item.key) ?? await stored.findByMeaning(item.question, item.surroundings));
+      const found = schema.safeParse(await stored.findExact(userId, item.key) ?? await stored.findByMeaning(userId, item.question, item.surroundings));
       if (found.success) results[index] = found.data;
     }
     const reused = results.filter((result) => result !== undefined).length;
-    if (reused) await stored.count("reused", reused);
+    if (reused) await stored.count(userId, "reused", reused);
   }
 
   const missing = items.map((item, index) => ({ ...item, index })).filter(({ index }) => results[index] === undefined);
   if (!missing.length) return results;
-  await stored.count("sent");
+  await stored.count(userId, "sent");
   const reply = await ai.provider.ask({
     model: ai.model, context,
     system: `${system}\nThe input is a numbered list of separate questions. Answer each one on its own and give its number.`,
@@ -69,17 +69,17 @@ export async function askAiEach<T>({ schema, system, context, questions }: EachR
   });
   for (const { number, answer } of reply.answers) if (missing[number - 1]) results[missing[number - 1].index] ??= answer;
   const answered = missing.flatMap(({ key, surroundings, question, index }) => (results[index] === undefined ? [] : [{ key, surroundings, question, answer: results[index] }]));
-  if (ai.reuseAnswers && answered.length) await stored.storeForMeaning(answered);
+  if (ai.reuseAnswers && answered.length) await stored.storeForMeaning(userId, answered);
   return results;
 }
 
-export async function getReuse(): Promise<AiReuse> {
-  const counts = await stored.readCounts();
+export async function getReuse(userId: number): Promise<AiReuse> {
+  const counts = await stored.readCounts(userId);
   return { available: counts !== undefined, reused: counts?.reused ?? 0, sent: counts?.sent ?? 0 };
 }
 
-export async function clearStoredAnswers() {
-  await stored.clear().catch((error) => {
+export async function clearStoredAnswers(userId: number) {
+  await stored.clear(userId).catch((error) => {
     console.error("Could not clear the stored AI answers:", error);
     throw new UserFacingError("The stored answers could not be cleared, because the cache is not available. Check that Docker is running.", 503);
   });

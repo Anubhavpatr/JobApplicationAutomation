@@ -21,34 +21,34 @@ async function orNothing<T, Nothing>(task: () => Promise<T>, nothing: Nothing): 
   }
 }
 
-export const findExact = (key: string) => orNothing(async () => parse(await answers.readAnswer(key)), undefined);
+export const findExact = (userId: number, key: string) => orNothing(async () => parse(await answers.readAnswer(userId, key)), undefined);
 
-export const store = (key: string, answer: unknown) => orNothing(() => answers.writeAnswer(key, JSON.stringify(answer), KEEP_SECONDS), undefined);
+export const store = (userId: number, key: string, answer: unknown) => orNothing(() => answers.writeAnswer(userId, key, JSON.stringify(answer), KEEP_SECONDS), undefined);
 
-/** The answer to a question that means the same and had exactly the same surroundings. */
-export const findByMeaning = (question: string, surroundings: string) => orNothing(async () => {
+/** This user's answer to a question that means the same and had exactly the same surroundings. */
+export const findByMeaning = (userId: number, question: string, surroundings: string) => orNothing(async () => {
   const [vector] = await embed([question]);
-  for (const earlier of await questions.closestAiQuestions(vector, surroundings, LEAST_SIMILARITY)) {
+  for (const earlier of await questions.closestAiQuestions(userId, vector, surroundings, LEAST_SIMILARITY)) {
     if (!meanTheSame(earlier.question, question)) continue;
-    const answer = parse(await answers.readAnswer(earlier.key));
+    const answer = parse(await answers.readAnswer(userId, earlier.key));
     if (answer !== undefined) return answer;
   }
   return undefined;
 }, undefined);
 
-export const storeForMeaning = (answered: (questions.AiQuestion & { answer: unknown })[]) => orNothing(async () => {
-  for (const { key, answer } of answered) await answers.writeAnswer(key, JSON.stringify(answer), KEEP_SECONDS);
+export const storeForMeaning = (userId: number, answered: (questions.AiQuestion & { answer: unknown })[]) => orNothing(async () => {
+  for (const { key, answer } of answered) await answers.writeAnswer(userId, key, JSON.stringify(answer), KEEP_SECONDS);
   const vectors = await embed(answered.map((item) => item.question));
-  await questions.saveAiQuestions(answered.map(({ answer: _, ...item }, index) => ({ ...item, vector: vectors[index] })), KEEP_SECONDS);
+  await questions.saveAiQuestions(userId, answered.map(({ answer: _, ...item }, index) => ({ ...item, vector: vectors[index] })), KEEP_SECONDS);
 }, undefined);
 
-export const count = (what: "reused" | "sent", by = 1) => orNothing(() => answers.count(what, by), undefined);
-export const readCounts = () => orNothing(answers.readCounts, undefined);
+export const count = (userId: number, what: "reused" | "sent", by = 1) => orNothing(() => answers.count(userId, what, by), undefined);
+export const readCounts = (userId: number) => orNothing(() => answers.readCounts(userId), undefined);
 
 /** Unlike the rest, this reports a failure, because the user asked for it. */
-export async function clear() {
-  await answers.deleteAnswers();
-  await questions.deleteAiQuestions();
+export async function clear(userId: number) {
+  await answers.deleteAnswers(userId);
+  await questions.deleteAiQuestions(userId);
 }
 
 export const prepare = () => orNothing(questions.prepareAiQuestions, undefined);

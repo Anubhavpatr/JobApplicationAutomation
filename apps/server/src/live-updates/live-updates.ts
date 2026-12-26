@@ -1,13 +1,47 @@
-import type { LiveEvent } from "@jobpilot/contracts";
+import { EVENT_NAMES, type LiveEvent } from "@jobpilot/contracts";
+import { listen, notify } from "../database/postgres/listen.ts";
 
-type Listener = (event: LiveEvent) => void;
+/** `user` is null if the change concerns everyone. */
+type Listener = (event: LiveEvent, user: number | null) => void;
+type Message = { event: LiveEvent; user: number | null } | { ended: number[] };
+
 const listeners = new Set<Listener>();
+const endListeners = new Set<(sessions: number[]) => void>();
+let stopListening: Promise<() => Promise<void>> | undefined;
 
-export function publish(event: LiveEvent) {
-  for (const listener of listeners) listener(event);
+/** Announces a change to one user, or to everyone. It travels through Postgres, so it also reaches the other programs. */
+export function publish(event: LiveEvent, user: number | null) {
+  // Losing an announcement only means that a page shows the change later.
+  void notify({ event, user } satisfies Message).catch((error: Error) => console.warn("A live update could not be sent:", error.message));
 }
+
+export const announceSessionEnd = async (sessions: number[]) => { if (sessions.length) await notify({ ended: sessions } satisfies Message); };
 
 export function subscribe(listener: Listener): () => void {
   listeners.add(listener);
   return () => void listeners.delete(listener);
+}
+
+export function onSessionEnd(listener: (sessions: number[]) => void): () => void {
+  endListeners.add(listener);
+  return () => void endListeners.delete(listener);
+}
+
+/** Has to run before anything subscribes. Calling it again does nothing. */
+export async function startLiveUpdates() {
+  stopListening ??= listen(
+    (received) => {
+      const message = received as Message;
+      if ("ended" in message) for (const listener of endListeners) listener(message.ended);
+      else for (const listener of listeners) listener(message.event, message.user);
+    },
+    () => { for (const what of EVENT_NAMES) for (const listener of listeners) listener({ type: "changed", what }, null); },
+  );
+  await stopListening;
+}
+
+export async function stopLiveUpdates() {
+  const stop = await stopListening;
+  stopListening = undefined;
+  await stop?.();
 }

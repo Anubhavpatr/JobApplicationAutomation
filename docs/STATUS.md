@@ -1,6 +1,7 @@
 # Status
 
-**Stage: build.** The MVP is being built step by step from [changes/mvp/plan.md](changes/mvp/plan.md).
+**Stage: build.** The MVP was built step by step from [changes/mvp/plan.md](changes/mvp/plan.md). Auth follows, on the branch `auth`, from
+[changes/auth/plan.md](changes/auth/plan.md).
 
 | Step | State |
 | --- | --- |
@@ -13,14 +14,28 @@
 | 6. Preparing | Done |
 | 7. Review and submission | Done |
 | 8. Extension | Done, waiting for the user's review |
-| 9 and 10 | Not started |
+| 9. Volume | In progress. `npm run test:volume` prepares and sends 1,000 applications to the local test forms |
+| 10. Finish | Done. Every page passes an automatic check (axe-core, WCAG 2.2 AA) in light and dark, and can be used with the keyboard alone |
+
+| Part of Auth | State |
+| --- | --- |
+| P1. Accounts and ownership | Done |
+| P2. Traceability | In progress |
+| P3 to P7 | Not started |
 
 ## Try it
 
-1. Start Docker Desktop, then run `npm install` (first time only) and `npm start`.
+You need [Node.js 24](https://nodejs.org), [Docker Desktop](https://www.docker.com/products/docker-desktop/) and Google Chrome.
+
+0. **First time only.** Copy `.env.example` to `.env` and fill in `ADMIN_USERNAME`, `ADMIN_PASSWORD` (at least 12 characters, not a
+   common one) and `GRAFANA_PASSWORD`. If you used JobPilot before there were accounts, start Docker Desktop and run
+   `npm run backup` first: without a copy, the update does not touch your data and does not start.
+1. Start Docker Desktop, then run `npm install` (first time and after an update) and `npm start`.
    To run everything in Docker instead, use `npm run docker`, and `docker compose stop app` to stop. Only one of the two can
    run at a time.
-2. Open http://localhost:4100. Press Ctrl+C in the terminal to stop.
+2. Open http://localhost:4100/admin and sign in as the first admin. Add an account for yourself, or, if there was data already, open
+   "Edit" at "Existing data", enter your name and email address, and choose "Reset access". You get a temporary password.
+   Then sign in with it at http://localhost:4100. Press Ctrl+C in the terminal to stop.
 3. In Settings, choose an AI provider, save a key, test the connection and pick a model.
 4. In Profile, upload a resume, correct it and save.
 5. In Jobs, choose titles and places. The first start reads every company in Sources, which takes a few minutes.
@@ -28,7 +43,10 @@
    **"Approve and send" sends a real application to the company.** Nothing is sent without it.
 7. For the extension, run `npm run build` (part of `npm start`, but not of `npm run docker`). Open `chrome://extensions`, turn on
    Developer mode, choose "Load unpacked" and select `apps/extension/dist`. When an application says "Needs you", choose
-   "Open the form" and then "Fill in the form" in JobPilot's panel. You press Submit. After an update, press the reload arrow there.
+   "Open the form" and then "Fill in the form" in JobPilot's panel. Connect it once: in Settings, get a code under "Browser extension",
+   click the JobPilot icon in Chrome and enter it. You press Submit. After an update, press the reload arrow there.
+
+If the first admin's password is lost, run `npm run reset-admin`.
 
 Checks: `npm test` (needs the database containers running, and Chrome) and `npm run typecheck`. `npx vitest run --project unit`
 runs only the quick ones; the others are `integration` and `browser`.
@@ -38,7 +56,6 @@ runs only the quick ones; the others are `integration` and `browser`.
 Not planned in detail and not in the specification yet. Each gets its own branch, `intent.md` and `plan.md` when it starts.
 
 - **More Australian job sources:** the next change after the MVP, because the three current platforms have few jobs there.
-- **Accounts:** register by invitation, log in, reset a password with a recovery code, and keep each person's data and history apart.
 - **Auto-submit:** a switch, off by default, that sends an application without review only if every answer is certain.
 - **Bulk approval:** approve several selected applications at once, with AI drafts pointed out first.
 - **Answers in the extension:** answer open questions there instead of in the dashboard.

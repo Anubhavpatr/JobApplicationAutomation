@@ -15,7 +15,7 @@ export const useSaveSettings = () =>
   useSettingsMutation((settings: Settings) => api("/settings", SettingsViewSchema, { method: "PUT", body: settings }));
 
 export const useSaveKey = (provider: ProviderId) =>
-  useSettingsMutation((key: string) => api(`/settings/keys/${provider}`, SettingsViewSchema, { method: "PUT", body: { key } }));
+  useSettingsMutation((body: { key: string; password: string }) => api(`/settings/keys/${provider}`, SettingsViewSchema, { method: "PUT", body }));
 
 export const useRemoveKey = (provider: ProviderId) =>
   useSettingsMutation(() => api(`/settings/keys/${provider}`, SettingsViewSchema, { method: "DELETE" }));

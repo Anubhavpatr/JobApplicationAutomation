@@ -23,4 +23,10 @@ export function setDraft(name: string, value: unknown) {
   listeners.forEach((listener) => listener());
 }
 
+/** On sign-out, so the next person at this browser does not see them. */
+export function clearDrafts() {
+  drafts.clear();
+  listeners.forEach((listener) => listener());
+}
+
 export const useDraft = <T>(name: string) => useSyncExternalStore(subscribe, () => getDraft<T>(name));

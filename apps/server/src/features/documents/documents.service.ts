@@ -34,18 +34,18 @@ const MOST_LETTER_WORDS = 340; // still one page
 export interface Documents { resume: Resume; resumeNotes: string[]; coverLetter: string; letterProblems: string[] }
 
 /** Writes the resume and cover letter for one job. One request makes both, because both need the same material. */
-export async function writeDocuments({ facts, resume: master }: Profile, job: ApplicationJob, tailor: boolean): Promise<Documents> {
+export async function writeDocuments(userId: number, { facts, resume: master }: Profile, job: ApplicationJob, tailor: boolean): Promise<Documents> {
   const material = resumeText(master);
   const context = `RESUME\n${material}`;
   const input = `Job: ${job.title} at ${job.company}\nLocation: ${job.location}\n\nADVERT\n${job.description.slice(0, LONGEST_ADVERT)}`;
   const written = tailor
-    ? await askAi({ schema: Both, context, input, system: `You write a resume and a cover letter for one job application.\n${TRUTH}\n${RESUME_RULES}\n${LETTER_RULES}` })
+    ? await askAi(userId, { schema: Both, context, input, system: `You write a resume and a cover letter for one job application.\n${TRUTH}\n${RESUME_RULES}\n${LETTER_RULES}` })
     : undefined;
   const letterSystem = `You write a cover letter for one job application.\n${TRUTH}\n${LETTER_RULES}`;
-  let { letter } = written ?? (await askAi({ schema: LetterOnly, context, input, system: letterSystem }));
+  let { letter } = written ?? (await askAi(userId, { schema: LetterOnly, context, input, system: letterSystem }));
   let letterProblems = checkLetter(letter, master, job);
   if (letterProblems.length) {
-    ({ letter } = await askAi({ schema: LetterOnly, context, system: letterSystem, input: `${input}\n\nAn earlier letter was refused. Avoid these mistakes:\n${letterProblems.join("\n")}` }));
+    ({ letter } = await askAi(userId, { schema: LetterOnly, context, system: letterSystem, input: `${input}\n\nAn earlier letter was refused. Avoid these mistakes:\n${letterProblems.join("\n")}` }));
     letterProblems = checkLetter(letter, master, job);
   }
   const { resume, notes } = written ? applyTailoring(master, written) : { resume: master, notes: [] };

@@ -1,9 +1,9 @@
 import { UserFacingError } from "../errors/user-facing-error.ts";
-import { claimNext, fail, isPaused, putBack, recoverInterrupted, releaseAnswered, setWaitingFor } from "../features/applications/applications.service.ts";
-import { getSettings } from "../features/settings/settings.service.ts";
+import { claimNext, fail, putBack, recoverInterrupted, setWaitingFor } from "../features/applications/applications.service.ts";
+import { getSystemSettings } from "../features/settings/system-settings.service.ts";
 import { AiError } from "../integrations/ai/ai-provider.ts";
 import { closeChrome, sharedChrome } from "../integrations/browser/shared-chrome.ts";
-import { subscribe } from "../live-updates/live-updates.ts";
+import { startLiveUpdates, subscribe } from "../live-updates/live-updates.ts";
 import { explainError } from "./explain-error.ts";
 import { prepareApplication } from "./prepare-application.ts";
 import { submitApplication } from "./submit-application.ts";
@@ -17,13 +17,14 @@ class ChromeError extends Error {}
 
 type Claimed = NonNullable<Awaited<ReturnType<typeof claimNext>>>;
 
-/** Prepares queued applications and sends approved ones, side by side, as many as the settings allow. Returns a function that stops it. */
+/** Prepares queued applications and sends approved ones, side by side, as many as the system settings allow. Returns a function that stops it. */
 export async function startApplicationWorkers(): Promise<() => Promise<void>> {
   const active = new Set<Promise<void>>();
   let stopped = false;
   let looking = false;
   let lookAgain = false;
-  let waitUntil = 0;
+  let waitUntil = 0; // for everyone, while Chrome does not start
+  const userWaitsUntil = new Map<number, number>(); // while the AI provider refuses this user
   let idleSince = Date.now();
 
   async function look() {
@@ -33,12 +34,13 @@ export async function startApplicationWorkers(): Promise<() => Promise<void>> {
     try {
       while (lookAgain && !stopped) {
         lookAgain = false;
-        if (Date.now() < waitUntil || (await isPaused())) break;
-        const { workers } = await getSettings();
+        if (Date.now() < waitUntil) break;
+        const { workers } = await getSystemSettings();
         while (active.size < workers && !stopped) {
-          const claimed = await claimNext();
+          const waiting = [...userWaitsUntil].filter(([, until]) => Date.now() < until).map(([user]) => user);
+          const claimed = await claimNext(waiting);
           if (!claimed) break;
-          setWaitingFor(null);
+          setWaitingFor(claimed.userId, null);
           const work: Promise<void> = workOn(claimed).finally(() => { active.delete(work); idleSince = Date.now(); void look(); });
           active.add(work);
         }
@@ -54,11 +56,11 @@ export async function startApplicationWorkers(): Promise<() => Promise<void>> {
   }
 
   async function workOn(claimed: Claimed) {
-    const { id, state } = claimed;
+    const { id, userId, state } = claimed;
     try {
       const browser = await sharedChrome().catch((error: Error) => { throw new ChromeError(error.message); });
-      if (state === "submitting") await submitApplication(id, browser, () => stopped);
-      else await prepareApplication(id, browser);
+      if (state === "submitting") await submitApplication(userId, id, browser, () => stopped);
+      else await prepareApplication(userId, id, browser);
     } catch (error) {
       if (stopped) return; // the next start continues it
       await report(claimed, error as Error).catch((problem) => console.error(`Application ${id} could not be updated:`, problem));
@@ -66,23 +68,28 @@ export async function startApplicationWorkers(): Promise<() => Promise<void>> {
   }
 
   async function report(claimed: Claimed, error: Error) {
-    const { id } = claimed;
-    // With no key, no Chrome or a rate limit, all of them would fail. So everything waits, and this one goes back in the queue.
+    const { id, userId } = claimed;
+    // With no Chrome all applications would fail, and with no key or a rate limit all of this user. So they wait, and this one goes back in the queue.
     if (error instanceof ChromeError || (error instanceof AiError && error.affectsAll) || (error instanceof UserFacingError && error.status === SETUP_MISSING)) {
-      waitUntil = Date.now() + WAIT_AFTER_PROBLEM_MS;
+      if (error instanceof ChromeError) waitUntil = Date.now() + WAIT_AFTER_PROBLEM_MS;
+      else userWaitsUntil.set(userId, Date.now() + WAIT_AFTER_PROBLEM_MS);
       const reason = error instanceof ChromeError ? `Chrome could not be started: ${error.message}` : error.message;
-      setWaitingFor(reason);
+      setWaitingFor(userId, reason);
       await putBack(claimed, reason);
       return;
     }
     if (!(error instanceof UserFacingError)) console.error(`Application ${id} failed:`, error);
-    await fail(id, explainError(error));
+    await fail(userId, id, explainError(error));
   }
 
+  await startLiveUpdates();
   await recoverInterrupted();
-  await releaseAnswered();
-  const unsubscribe = subscribe(({ what }) => {
-    if (what === "settings" || what === "profile") waitUntil = 0; // the user may just have fixed the problem
+  const unsubscribe = subscribe(({ what }, user) => {
+    if (what === "settings" || what === "profile") { // the user may just have fixed the problem
+      waitUntil = 0;
+      if (user === null) userWaitsUntil.clear();
+      else userWaitsUntil.delete(user);
+    }
     if (what === "settings" || what === "profile" || what === "applications") void look();
   });
   const timer = setInterval(() => void look(), LOOK_AGAIN_MS);

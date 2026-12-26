@@ -18,7 +18,7 @@ export function QuestionsPage() {
       {!data ? <Loading error={error} onRetry={refetch} /> : (
         <>
           <section aria-labelledby="open-questions" className="grid gap-3">
-            <h2 id="open-questions" role="status" className="text-[17px] font-semibold">{data.open.length ? `${data.open.length} to answer` : "Nothing to answer right now"}</h2>
+            <div role="status"><h2 id="open-questions" className="text-[17px] font-semibold">{data.open.length ? `${data.open.length} to answer` : "Nothing to answer right now"}</h2></div>
             {data.open.map((question) => (
               <div key={question.id} className="rounded-lg border border-line bg-surface p-5">
                 <AnswerForm question={question} label="Save answer">

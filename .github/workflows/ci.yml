@@ -62,10 +62,19 @@ jobs:
         run: mkdir data && chmod 777 data
       - name: Build the image and wait until everything is healthy
         run: npm run docker
+        env: # made up, and gone with this machine
+          ADMIN_USERNAME: ci-admin
+          ADMIN_PASSWORD: ${{ github.run_id }}-only-for-this-run
       - name: The dashboard answers
         run: |
           curl --fail --silent --show-error http://localhost:4100/api/health
           curl --fail --silent --show-error http://localhost:4100/ | grep '<div id="root">'
+          curl --fail --silent --show-error http://localhost:4100/admin | grep '<div id="root">'
+      - name: Only the first admin can sign in, and visitors get nothing
+        run: |
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:4100/api/admin/users)" = 401
+          curl --fail --silent --show-error --cookie-jar cookies --output /dev/null --json "{\"name\":\"ci-admin\",\"password\":\"$GITHUB_RUN_ID-only-for-this-run\"}" http://localhost:4100/api/sign-in
+          curl --fail --silent --show-error --cookie cookies http://localhost:4100/api/admin/users | grep --quiet ci-admin
       - name: Show the logs
         if: failure()
         run: docker compose --profile app logs --tail 100

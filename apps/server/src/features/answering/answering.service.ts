@@ -35,7 +35,7 @@ export const keepReviewed = (fields: FormField[], reviewed: Answer[]) => reviewe
 });
 
 /** Chooses each answer in the order of section 4 of the spec. Whatever is required and still unknown goes to the user. */
-export async function chooseAnswers(fields: FormField[], job: ApplicationJob, { facts, resume }: Profile, coverLetter: () => Promise<string | undefined>): Promise<Chosen> {
+export async function chooseAnswers(userId: number, fields: FormField[], job: ApplicationJob, { facts, resume }: Profile, coverLetter: () => Promise<string | undefined>): Promise<Chosen> {
   const employers = resume.experience.map(({ company }) => company);
   const answers = new Map<string, Answer>();
   const suggestions = new Map<string, string>();
@@ -49,7 +49,7 @@ export async function chooseAnswers(fields: FormField[], job: ApplicationJob, { 
     else if (!field.required) add(field, { values: [], source: "blank" });
   }
   for (const field of unanswered(() => true)) {
-    const fact = answerFromFacts(field, facts) ?? (await findSavedAnswer(field, job, employers));
+    const fact = answerFromFacts(field, facts) ?? (await findSavedAnswer(userId, field, job, employers));
     if (fact) add(field, fact);
   }
 
@@ -57,7 +57,7 @@ export async function chooseAnswers(fields: FormField[], job: ApplicationJob, { 
   const askable = unanswered((field) => !onlyTheUserMayAnswer(field) && !isOpenEnded(field) && !takesLetterText(field));
   if (askable.length) {
     const material = resumeText(resume);
-    const replies = await askAiEach({
+    const replies = await askAiEach(userId, {
       schema: FromResume, system: FROM_RESUME, context: `RESUME\n${material}`,
       questions: askable.map(({ label, help, options, multiple }) => ({ question: label, details: JSON.stringify({ help, options, multiple }) })),
     });
@@ -73,7 +73,7 @@ export async function chooseAnswers(fields: FormField[], job: ApplicationJob, { 
   const draftable = unanswered((field) => field.required && isOpenEnded(field) && !onlyTheUserMayAnswer(field));
   if (draftable.length) {
     const material = resumeText(resume);
-    const { drafts } = await askAi({
+    const { drafts } = await askAi(userId, {
       schema: Drafts, system: DRAFTS, context: `RESUME\n${material}`,
       input: `Job: ${job.title} at ${job.company}\n\nADVERT\n${job.description.slice(0, LONGEST_ADVERT)}\n\nQUESTIONS\n${draftable.map((field, index) => `${index + 1}. ${field.label}${field.help ? ` (${field.help})` : ""}`).join("\n")}`,
     });

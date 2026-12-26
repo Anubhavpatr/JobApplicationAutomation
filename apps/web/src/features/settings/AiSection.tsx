@@ -22,7 +22,7 @@ export function AiSection({ settings, edited, errorOf, onChange, onSave, childre
   }
 
   return (
-    <Panel title="AI provider" description="Reads your resume now, and will write documents and answers later. A change applies to the next request.">
+    <Panel title="AI provider" description="Reads your resume, and writes documents and answers from it. A change applies to the next request.">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Provider">
           {(control) => (

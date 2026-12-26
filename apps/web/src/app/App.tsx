@@ -1,6 +1,8 @@
 import { useLiveUpdates } from "@jobpilot/ui";
 import { BriefcaseBusiness, Building2, CircleHelp, Eye, FileCheck2, ListChecks, Settings, UserRound, WifiOff, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ComponentType } from "react";
+import { AccountMenu } from "../components/AccountMenu.tsx";
+import { AccountGate } from "../features/account/AccountGate.tsx";
 import { ApplicationsPage } from "../features/applications/ApplicationsPage.tsx";
 import { useWork } from "../features/applications/applications.queries.ts";
 import { ReviewPage } from "../features/applications/ReviewPage.tsx";
@@ -10,6 +12,7 @@ import { useQuestions } from "../features/questions/questions.queries.ts";
 import { QuestionsPage } from "../features/questions/QuestionsPage.tsx";
 import { SettingsPage } from "../features/settings/SettingsPage.tsx";
 import { SourcesPage } from "../features/sources/SourcesPage.tsx";
+import { forgetAccount } from "../lib/api.ts";
 import { useUnsavedWarning } from "../lib/use-form.ts";
 
 const PAGES: Record<string, { title: string; Icon: LucideIcon; Page: ComponentType<{ id?: string }> }> = {
@@ -28,10 +31,12 @@ function currentPage() {
   return Object.hasOwn(PAGES, name) ? { name, id } : { name: "jobs" };
 }
 
-export function App() {
+export const App = () => <AccountGate role="user">{(me) => <Dashboard name={me.name} />}</AccountGate>;
+
+function Dashboard({ name: userName }: { name: string }) {
   const [{ name: page, id }, setPage] = useState<{ name: string; id?: string }>(currentPage);
   const waiting: Record<string, number | undefined> = { questions: useQuestions().data?.open.length, review: useWork().data?.counts.ready };
-  const { connected } = useLiveUpdates(location.origin);
+  const { connected } = useLiveUpdates(location.origin, { onEnded: forgetAccount });
   useUnsavedWarning();
   useEffect(() => {
     const update = () => { setPage(currentPage()); scrollTo(0, 0); };
@@ -54,6 +59,7 @@ export function App() {
             </a>
           ))}
         </nav>
+        <AccountMenu name={userName} />
       </header>
       {!connected && (
         <p role="status" className="flex items-center justify-center gap-2 bg-warn px-4 py-2 text-on-warn">

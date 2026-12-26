@@ -14,7 +14,7 @@ const LIMIT_MS = 90 * 60_000;
 const ANSWERS = { ...lever, authorised: "Yes", hear: "Job Board", Privacy: "Yes", certify: "Yes", "Which visa": "485" };
 const FORMS = ["lever", "greenhouse", "ashby"];
 
-afterAll(async () => { await stop(); await close(); });
+afterAll(async () => { await stop(); await close(); }, 60_000);
 
 const waits = new Map<string, number[]>();
 const say = (text: string) => process.stdout.write(`${text}\n`);
@@ -51,13 +51,14 @@ async function watch(done: (now: Record<string, number>) => boolean, label: stri
 
 it(`handles ${APPLICATIONS} applications without losing one or sending one twice`, async () => {
   await reset();
-  await configure({ workers: WORKERS });
+  await configure({ workers: WORKERS, perCompanyLimit: APPLICATIONS / COMPANIES });
   await query(`insert into sources(board, company_id, company) select 'lever', 'c' || n, 'Company ' || n from generate_series(1, ${COMPANIES}) n`);
   const insertJobs = (from: number, to: number, form: string) => query(`insert into jobs(source_id, external_id, title, title_words, location, place_keys, remote, url, form_url, description, score, missing_skills)
     select s.id, 'v' || n, 'Engineer', '{engineer}', 'Melbourne', '{AU.07.2158177}', false, 'https://example.com', ${form}, 'Java and Kubernetes', 50, '{Kubernetes}'
     from generate_series(${from}, ${to}) n join sources s on s.company_id = 'c' || (n % ${COMPANIES} + 1) returning id::int`);
   const jobs = await insertJobs(1, APPLICATIONS, `'${forms.url}/' || (array['${FORMS.join("','")}'])[n % ${FORMS.length} + 1] || '/v' || n`) as { id: number }[];
   await insertJobs(APPLICATIONS + 1, APPLICATIONS + OTHER_JOBS, "'https://example.com/' || n");
+  await query("analyze"); // Postgres does this by itself within a minute, but the jobs never arrive this suddenly
   for (let from = 0; from < jobs.length; from += 100) await queue(...jobs.slice(from, from + 100).map(({ id }) => id));
   expect(await counts()).toEqual({ queued: APPLICATIONS });
 

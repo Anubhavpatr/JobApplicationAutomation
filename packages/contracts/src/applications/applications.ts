@@ -11,6 +11,8 @@ export const AnswerSchema = z.object({
   key: z.string(), values: z.array(z.string()), source: z.enum(ANSWER_SOURCES),
   /** The resume's own words, or the earlier question that was matched. */
   evidence: z.string().optional(),
+  /** The saved answer it was taken from. */
+  questionId: z.number().optional(),
 });
 export type Answer = z.infer<typeof AnswerSchema>;
 
@@ -36,6 +38,8 @@ export const ApplicationDetailSchema = ApplicationSchema.extend({
   /** Fields the form did not accept or that JobPilot cannot fill. */
   formProblems: z.array(z.string()),
   hasDocuments: z.boolean(), hasScreenshot: z.boolean(),
+  /** What it was made from. Stays the same when the user changes these later. */
+  madeFrom: z.object({ resumeSavedAt: z.string().nullable(), titles: z.array(z.string()), places: z.array(z.string()) }),
   events: z.array(z.object({ at: z.string(), message: z.string() })),
 });
 export type ApplicationDetail = z.infer<typeof ApplicationDetailSchema>;

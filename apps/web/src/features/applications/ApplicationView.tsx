@@ -49,6 +49,7 @@ function Details({ application }: { application: ApplicationDetail }) {
       <Answers application={application}>{application.hasDocuments && <CoverLetter application={application} />}</Answers>
       {application.hasDocuments && <Documents application={application} />}
       <MissingSkills skills={application.missingSkills} />
+      {application.hasDocuments && <MadeFrom {...application.madeFrom} />}
       <Panel title="History">
         <ol className="grid gap-1.5">{application.events.map(({ at, message }, index) => <li key={index} className="break-words">{message} <span className="text-sm text-muted">{timeAgo(at)}</span></li>)}</ol>
       </Panel>
@@ -72,6 +73,17 @@ function Documents({ application: { id, company, updatedAt, resumeNotes, hasScre
           <img src={file("screenshot")} alt="The filled form. Its answers are listed above." loading="lazy" className="mt-2 w-full rounded-md border border-line" />
         </details>
       )}
+    </Panel>
+  );
+}
+
+/** The profile may have changed since. */
+function MadeFrom({ resumeSavedAt, titles, places }: ApplicationDetail["madeFrom"]) {
+  const rows = [["Resume", resumeSavedAt ? `The version you saved ${timeAgo(resumeSavedAt)}` : ""], ["Job titles", titles.join(", ")], ["Places", places.join(", ")]].filter(([, text]) => text);
+  if (!rows.length) return null;
+  return (
+    <Panel title="Made from">
+      <dl className="grid gap-x-6 gap-y-1.5 sm:grid-cols-[auto_1fr]">{rows.map(([name, text]) => <div key={name} className="contents"><dt className="text-muted">{name}</dt><dd className="break-words">{text}</dd></div>)}</dl>
     </Panel>
   );
 }

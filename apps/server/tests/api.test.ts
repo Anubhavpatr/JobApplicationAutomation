@@ -3,15 +3,16 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { createServer } from "../src/app/server.ts";
 import { pool, query } from "../src/database/postgres/connection.ts";
+import { addTestAccount, PASSWORD, removeAccounts } from "./support/accounts.ts";
 import { startFakeAi } from "./support/fake-ai.ts";
 
 let app: FastifyInstance;
 let ai: Awaited<ReturnType<typeof startFakeAi>>;
 beforeAll(async () => { ai = await startFakeAi(); app = await createServer(); await app.ready(); });
-beforeEach(async () => { ai.reset(); await query("truncate settings, provider_keys, profile"); });
+let headers: { host: string; cookie: string };
+beforeEach(async () => { ai.reset(); await removeAccounts(); ({ headers } = await addTestAccount()); });
 afterAll(async () => { await app.close(); await ai.stop(); await pool.end(); });
 
-const headers = { host: "localhost:4100" };
 async function call(method: "GET" | "PUT" | "DELETE", url: string, body?: object) {
   const response = await app.inject({ method, url: `/api${url}`, headers, ...(body ? { payload: body } : {}) });
   return { status: response.statusCode, body: response.json(), raw: response.body };
@@ -54,18 +55,19 @@ it("refuses requests from other websites", async () => {
 });
 
 it("saves settings and rejects invalid ones", async () => {
-  const settings = SettingsSchema.parse({ provider: "groq", workers: 6 });
+  const settings = SettingsSchema.parse({ provider: "groq", perCompanyLimit: 6 });
   expect((await call("PUT", "/settings", settings)).body.settings).toEqual(settings);
-  expect((await call("PUT", "/settings", { ...settings, workers: 99 })).status).toBe(400);
+  expect((await call("PUT", "/settings", { ...settings, perCompanyLimit: 99 })).status).toBe(400);
   expect((await call("PUT", "/settings", { ...settings, customBaseUrl: "javascript:alert(1)" })).status).toBe(400);
-  expect((await call("GET", "/settings")).body.settings.workers).toBe(6);
+  expect((await call("GET", "/settings")).body.settings.perCompanyLimit).toBe(6);
 });
 
 it("stores keys encrypted, never returns them, and can remove them", async () => {
-  const saved = await call("PUT", "/settings/keys/gemini", { key: "very-secret" });
-  expect(saved.body.keys).toMatchObject({ gemini: "dashboard", claude: "none" });
+  expect((await call("PUT", "/settings/keys/gemini", { key: "very-secret", password: "a wrong password" })).status).toBe(403);
+  const saved = await call("PUT", "/settings/keys/gemini", { key: "very-secret", password: PASSWORD });
+  expect(saved.body.keys).toMatchObject({ gemini: "own", claude: "none" });
   expect(saved.raw + (await call("GET", "/settings")).raw).not.toContain("very-secret");
-  expect(JSON.stringify(await query("select * from provider_keys"))).not.toContain("very-secret");
+  expect(JSON.stringify(await query("select * from own_ai_keys"))).not.toContain("very-secret");
   expect((await call("DELETE", "/settings/keys/gemini")).body.keys.gemini).toBe("none");
 });
 
