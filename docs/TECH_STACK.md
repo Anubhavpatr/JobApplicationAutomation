@@ -4,7 +4,8 @@ What the system is built with and why. For what it does and the rules it must fo
 [spec.md](spec.md).
 
 **Chosen** means the user decided it. **Proposed** means it is open to change during planning.
-Versions were current on 2026-12-25.
+Versions were current on 2026-12-25, and those of the Auth change on 2026-12-26. Parts marked **(Auth)** belong to the
+[Auth change](changes/auth/intent.md) and are not built yet.
 
 ## Overview
 
@@ -15,7 +16,12 @@ Browser extension ----HTTP + WebSocket----+--> Backend (Node) --> Postgres   (Do
                                                    |          --> Qdrant     (Docker)
                                                    |          --> Redis      (Docker)
                                                    |          --> AI provider (Claude, Gemini, Groq, custom)
+                                                   |          --> Stripe, email server            (Auth)
                                                    +--> parallel workers --> Chrome --> application forms
+
+AI work (Auth):     Postgres outbox --> publisher --> Kafka --> AI workers --> AI provider
+Monitoring (Auth):  logs         --> Loki       --+--> Grafana
+                    measurements --> Prometheus --+
 ```
 
 ## Languages and runtime
@@ -33,8 +39,11 @@ Browser extension ----HTTP + WebSocket----+--> Backend (Node) --> Postgres   (Do
 | HTTP server | Fastify 5 | Proposed | Small, typed, with official WebSocket, upload and static-file plugins |
 | Live updates | WebSocket (`@fastify/websocket`) | Chosen | Pushes new questions and status changes to the dashboard and extension |
 | Validation | Zod 4 | Proposed | Checks API input and AI output with the same schemas |
-| Job queue | Postgres row locking (`FOR UPDATE SKIP LOCKED`) | Proposed | Safe parallel claiming, stored with the application records so a crash loses nothing |
+| Job queue | Postgres row locking (`FOR UPDATE SKIP LOCKED`) | Proposed | Safe parallel claiming, stored with the application records so a crash loses nothing. With Auth, AI work moves to Kafka and submitting stays here |
 | Parallel work | Pool of concurrent workers, adjustable in the dashboard | Proposed | Each worker drives its own browser context. The work is mostly waiting on pages, so async workers suit it better than CPU threads |
+| Queue for AI work (Auth) | Kafka 4 in Docker, one server without ZooKeeper | Kafka chosen, version proposed | Absorbs spikes, and AI workers can be added without changing code |
+| Reliable hand-over (Auth) | Transactional outbox in Postgres | Chosen | A change and its message are saved together, with no network call inside the transaction |
+| Kafka client (Auth) | `@confluentinc/kafka-javascript` 1.11 | Proposed | Maintained. The better-known `kafkajs` has had no release since 2023 |
 | Resume reading | `unpdf` for PDF, `mammoth` for DOCX | Proposed | Both run locally |
 | Resume PDF output | HTML printed to PDF by Chrome | Proposed | Reuses the browser the workers already need |
 
@@ -51,6 +60,28 @@ Browser extension ----HTTP + WebSocket----+--> Backend (Node) --> Postgres   (Do
 
 Ports are bound to 127.0.0.1: backend 4100, Postgres 5544, Qdrant 6533, Redis 6479. Postgres avoids 5433 because
 another project on the development machine uses it.
+
+## Accounts, email and payment (Auth)
+
+| Part | Choice | Status | Why |
+| --- | --- | --- | --- |
+| Password hashing | Argon2id, through `argon2` 0.45 | Hashing chosen, product proposed | Slow and memory-hard by design, so stolen hashes are hard to guess |
+| Sessions | Random token in a secure cookie, its hash in Postgres | Proposed | Can be ended at once, which signed tokens cannot |
+| Authenticator codes | `otplib` 13 | Authenticator app chosen, library proposed | Works with every common authenticator app |
+| Rate limiting | `@fastify/rate-limit` 11 for requests, Postgres for sign-in attempts | Proposed | Sign-in limits must hold when Redis is empty |
+| Email | SMTP and secure SMTP, through `nodemailer` 11 | SMTP chosen, library proposed | Works with any mail provider |
+| Payment | Stripe's own payment page, through `stripe` 23 | Stripe chosen, the rest proposed | Card details never reach the backend. It includes Google Pay |
+
+## Traceability and monitoring (Auth)
+
+| Part | Choice | Status | Why |
+| --- | --- | --- | --- |
+| Measurements | Prometheus 3 in Docker, with `prom-client` 15 | Prometheus chosen, client proposed | It collects them from the backend and workers at regular intervals |
+| Log storage | Loki 3 in Docker | Chosen | Searches logs beside the measurements |
+| Writing logs | `pino` 10 with `pino-loki` 3 | Proposed | Fastify already logs with Pino. It sends in the background, both with `npm start` and in Docker |
+| Dashboards and alerts | Grafana 13 in Docker | Chosen | Shows Prometheus and Loki together. Set up from files in the repository |
+
+Ports of Kafka, Prometheus, Loki and Grafana are also bound to 127.0.0.1. Their numbers are set in the plan.
 
 ## AI providers
 
@@ -108,7 +139,8 @@ Public job-board APIs from Greenhouse, Lever and Ashby (chosen). They need no ke
 
 - **Python/FastAPI and Java/Spring Boot:** offered; the user chose TypeScript.
 - **pgvector:** simpler, but the user asked for a separate vector database container.
-- **Redis or Kafka for the queue:** Redis is used as a cache that may be emptied at any time, while the queue must never
-  lose work. Postgres is enough at this scale.
+- **Redis for the queue:** it is used as a cache that may be emptied at any time, while the queue must never lose work.
+- **Kafka for the MVP:** Postgres was enough for one user. The user chose Kafka for the Auth change, where several users can cause
+  spikes of AI work. Postgres stays the record.
 - **A separate semantic cache product, such as GPTCache or Redis vector search:** Qdrant already does this.
 - **LinkedIn and Indeed automation:** generally against their terms, and risks the user's accounts.
